@@ -16,9 +16,9 @@ Looks are picked at random from the top results, and recently shown looks are sk
 - Nobody can sign up. Only an admin can create accounts, in **Admin → Create an account**.
 - Each member sees only their own closet. Admins can open any closet, edit it, style it, reset passwords, promote or demote members, and delete accounts.
 
-## Connect the cloud (so accounts work on every phone)
+## Cloud database
 
-Out of the box the app runs in **local mode**: data stays in the browser where it was entered. To share accounts across devices, connect a free Supabase database. It takes about 5 minutes:
+The live app is connected to a Supabase database, so accounts, closets and photos are saved online and work on every device. To connect a different database:
 
 1. Create a free project at <https://supabase.com>.
 2. Open **SQL Editor**, paste all of [`supabase/setup.sql`](supabase/setup.sql) and click **Run**. This creates the tables, the security rules and the admin account.
