@@ -1,6 +1,6 @@
-# Atelier — your closet, styled
+# Angela's Closet
 
-A private wardrobe app with a built-in stylist. Add every piece you own (top, bottom, shoes) and Atelier builds complete outfits that genuinely go together, explains why they work, and never shows the same look twice in a row.
+A private wardrobe app with a built-in stylist. Add every piece you own (top, bottom, shoes) and Angela's Closet builds complete outfits that genuinely go together, explains why they work, and never shows the same look twice in a row.
 
 ## How the matching works
 

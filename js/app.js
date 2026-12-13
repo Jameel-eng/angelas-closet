@@ -78,10 +78,10 @@ function renderLogin() {
   app.innerHTML = `
   <section class="login">
     <div class="login-hero">
-      <div class="brand"><span class="brand-mark">${LOGO}</span>Atelier</div>
+      <div class="brand"><span class="brand-mark">${LOGO}</span>Angela's Closet</div>
       <p class="eyebrow">Your private stylist</p>
       <h1 class="display" style="margin-top:18px">Every piece.<br><em>Perfectly</em> paired.</h1>
-      <p>Put your whole closet in one place. Atelier studies color, pattern, season and dress code to style looks that genuinely work — and never the same one twice.</p>
+      <p>Put your whole closet in one place. Angela's Closet studies color, pattern, season and dress code to style looks that genuinely work — and never the same one twice.</p>
       <div class="floating">${demo.map(d => garmentSVG(d)).join('')}</div>
     </div>
     <div class="login-card glass">
@@ -93,7 +93,7 @@ function renderLogin() {
         <div class="field"><label for="p">Password</label>
           <div class="pw-wrap"><input class="input" id="p" name="password" type="password" autocomplete="current-password" required><button type="button" id="pwToggle">Show</button></div></div>
         <div class="form-error" id="loginErr"></div>
-        <button class="btn btn-primary" type="submit">Enter the atelier</button>
+        <button class="btn btn-primary" type="submit">Open the closet</button>
       </form>
       <p class="login-note">Accounts are created by the administrator only.<br>Ask them for your username and password.</p>
     </div>
@@ -112,7 +112,7 @@ function renderLogin() {
     } catch (err) {
       $('#loginErr').textContent = err.message;
       $('.login-card').classList.remove('shake'); void $('.login-card').offsetWidth; $('.login-card').classList.add('shake');
-      btn.disabled = false; btn.textContent = 'Enter the atelier';
+      btn.disabled = false; btn.textContent = 'Open the closet';
     }
   };
 }
@@ -127,7 +127,7 @@ function renderShell() {
   const nav = navItems().map(([k, l, ic]) => `<button data-nav="${k}" class="${S.view === k ? 'on' : ''}">${ic}<span>${l}</span></button>`).join('');
   app.innerHTML = `
   <header class="topbar">
-    <div class="brand"><span class="brand-mark">${LOGO}</span>Atelier</div>
+    <div class="brand"><span class="brand-mark">${LOGO}</span>Angela's Closet</div>
     <nav class="nav">${nav}</nav>
     <div class="user-chip">
       <span class="avatar">${esc(S.user.username[0].toUpperCase())}</span>
@@ -203,7 +203,7 @@ function renderIntro() {
   $('#results').innerHTML = `
     <div class="glass hero-cta">
       <p class="eyebrow">${S.items.length} pieces ready</p>
-      <h2 class="display">Let the atelier <em>dress you.</em></h2>
+      <h2 class="display">Let the closet <em>dress you.</em></h2>
       <p class="muted">Every look is checked against color harmony, pattern balance, season and dress code — only combinations that truly work make the cut.</p>
       <button class="btn btn-primary big-cta" id="styleMe">${I.spark} Style me</button>
     </div>`;
@@ -248,7 +248,7 @@ function renderResults() {
   const box = $('#results'); if (!box) return;
   if (!S.results.length) {
     box.innerHTML = `<div class="glass empty"><p class="eyebrow">No perfect match</p><h2 class="display">Nothing fits these filters — yet</h2>
-      <p class="muted">The atelier only shows combinations that truly work. Try another occasion or weather, or add a few more pieces to give it more to play with.</p>
+      <p class="muted">The stylist only shows combinations that truly work. Try another occasion or weather, or add a few more pieces to give it more to play with.</p>
       <button class="btn btn-ghost" data-act="reset">Reset filters</button></div>`;
     $('[data-act=reset]').onclick = () => { S.filters = { occasion: 'any', weather: 'any' }; S.anchor = null; style(); renderStylist($('#view')); };
     return;
@@ -368,7 +368,7 @@ function showItem(it) {
         </div>
         <p class="eyebrow" style="margin-bottom:12px">${partners.length ? 'Pairs beautifully with' : 'Pairs with'}</p>
         ${partners.length ? `<div class="partners">${partners.map(p => `<div title="${esc(itemName(p))}">${visual(p)}</div>`).join('')}</div>`
-          : '<p class="muted" style="font-size:14px;line-height:1.6">Nothing in this closet makes a complete, well-matched outfit with this piece yet. Add more pieces and the atelier will find its partners.</p>'}
+          : '<p class="muted" style="font-size:14px;line-height:1.6">Nothing in this closet makes a complete, well-matched outfit with this piece yet. Add more pieces and the stylist will find its partners.</p>'}
       </div>
     </div>
     <div class="foot">
