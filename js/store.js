@@ -1,0 +1,199 @@
+// ─────────────────────────────────────────────────────────────
+//  Data layer. Two interchangeable backends:
+//   • cloud  – Supabase Postgres via secure RPC functions (shared)
+//   • local  – this browser's storage (demo / offline)
+// ─────────────────────────────────────────────────────────────
+import { CONFIG } from './config.js';
+
+const TOKEN_KEY = 'atelier.token';
+export const isCloud = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_KEY);
+
+// ── cloud ──────────────────────────────────────────────────
+async function rpc(fn, args = {}) {
+  const key = CONFIG.SUPABASE_KEY;
+  const headers = { apikey: key, 'Content-Type': 'application/json' };
+  if (!key.startsWith('sb_')) headers.Authorization = `Bearer ${key}`;
+  const res = await fetch(`${CONFIG.SUPABASE_URL.replace(/\/$/, '')}/rest/v1/rpc/${fn}`, {
+    method: 'POST', headers, body: JSON.stringify(args),
+  });
+  const text = await res.text();
+  let data = null; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) {
+    const err = new Error((data && data.message) || 'Something went wrong');
+    if (data && data.code === '28000') err.auth = true;
+    throw err;
+  }
+  return data;
+}
+
+const cloud = {
+  login: (u, p) => rpc('app_login', { p_username: u, p_password: p }),
+  me: t => rpc('app_me', { p_token: t }),
+  logout: t => rpc('app_logout', { p_token: t }),
+  listItems: (t, owner) => rpc('app_list_items', { p_token: t, p_owner: owner || null }),
+  saveItem: (t, owner, item) => rpc('app_save_item', { p_token: t, p_owner: owner || null, p_item: item }),
+  deleteItem: (t, id) => rpc('app_delete_item', { p_token: t, p_id: id }),
+  listLooks: (t, owner) => rpc('app_list_looks', { p_token: t, p_owner: owner || null }),
+  saveLook: (t, owner, look) => rpc('app_save_look', { p_token: t, p_owner: owner || null, p_look: look }),
+  deleteLook: (t, id) => rpc('app_delete_look', { p_token: t, p_id: id }),
+  listUsers: t => rpc('app_list_users', { p_token: t }),
+  createUser: (t, u, p, role) => rpc('app_create_user', { p_token: t, p_username: u, p_password: p, p_role: role }),
+  updateUser: (t, u, p, role) => rpc('app_update_user', { p_token: t, p_username: u, p_password: p || null, p_role: role || null }),
+  deleteUser: (t, u) => rpc('app_delete_user', { p_token: t, p_username: u }),
+};
+
+// ── local ──────────────────────────────────────────────────
+const DB_KEY = 'atelier.db.v1';
+const ADMIN_SEED = {
+  username: 'Jamil', role: 'admin',
+  salt: 'cf06f73407ffebdeefd7b3e8494d46bd',
+  hash: '133ced7cd85f8f3cd1e5be3fa777f3bc0a80dbda8ecc389d19c208257e9185eb',
+};
+const enc = new TextEncoder();
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+const rand = n => hex(crypto.getRandomValues(new Uint8Array(n)));
+async function pbkdf2(password, salt) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 120000 }, key, 256));
+}
+function load() {
+  let db; try { db = JSON.parse(localStorage.getItem(DB_KEY)); } catch {}
+  if (!db) db = { accounts: {}, sessions: {}, items: [], looks: [] };
+  if (!Object.keys(db.accounts).length)
+    db.accounts.jamil = { ...ADMIN_SEED, created_at: new Date().toISOString() };
+  return db;
+}
+function save(db) {
+  try { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+  catch { throw new Error('Browser storage is full — try smaller photos, or connect the cloud.'); }
+}
+const fail = (m, auth) => { const e = new Error(m); if (auth) e.auth = true; throw e; };
+function auth(db, t) {
+  const s = db.sessions[t];
+  const a = s && db.accounts[s];
+  if (!a) fail('Session expired. Please sign in again.', true);
+  return a;
+}
+function closet(db, a, owner) {
+  if (!owner || owner.toLowerCase() === a.username.toLowerCase()) return a.username;
+  if (a.role !== 'admin') fail('Not allowed');
+  const o = db.accounts[owner.toLowerCase()];
+  if (!o) fail('No such user');
+  return o.username;
+}
+const admin = a => { if (a.role !== 'admin') fail('Admins only'); };
+const canTouch = (a, owner) => a.role === 'admin' || owner === a.username;
+
+const local = {
+  async login(u, p) {
+    const db = load();
+    const a = db.accounts[(u || '').trim().toLowerCase()];
+    if (!a || (await pbkdf2(p, a.salt)) !== a.hash) { await new Promise(r => setTimeout(r, 400)); fail('Wrong username or password'); }
+    const token = rand(24);
+    db.sessions[token] = a.username.toLowerCase();
+    save(db);
+    return { token, username: a.username, role: a.role };
+  },
+  async me(t) { const a = auth(load(), t); return { username: a.username, role: a.role }; },
+  async logout(t) { const db = load(); delete db.sessions[t]; save(db); },
+  async listItems(t, owner) {
+    const db = load(); const o = closet(db, auth(db, t), owner);
+    return db.items.filter(i => i.owner === o).sort((a, b) => (b.created_at > a.created_at ? 1 : -1));
+  },
+  async saveItem(t, owner, item) {
+    const db = load(); const a = auth(db, t); const o = closet(db, a, owner);
+    const i = item.id ? db.items.findIndex(x => x.id === item.id) : -1;
+    if (i >= 0) {
+      if (!canTouch(a, db.items[i].owner)) fail('Not allowed');
+      db.items[i] = { ...item, owner: db.items[i].owner, created_at: db.items[i].created_at };
+      save(db); return db.items[i];
+    }
+    const rec = { ...item, id: crypto.randomUUID(), owner: o, created_at: new Date().toISOString() };
+    db.items.push(rec); save(db); return rec;
+  },
+  async deleteItem(t, id) {
+    const db = load(); const a = auth(db, t);
+    db.items = db.items.filter(i => !(i.id === id && canTouch(a, i.owner))); save(db);
+  },
+  async listLooks(t, owner) {
+    const db = load(); const o = closet(db, auth(db, t), owner);
+    return db.looks.filter(i => i.owner === o).sort((a, b) => (b.created_at > a.created_at ? 1 : -1));
+  },
+  async saveLook(t, owner, look) {
+    const db = load(); const a = auth(db, t); const o = closet(db, a, owner);
+    const rec = { ...look, id: crypto.randomUUID(), owner: o, created_at: new Date().toISOString() };
+    db.looks.push(rec); save(db); return rec;
+  },
+  async deleteLook(t, id) {
+    const db = load(); const a = auth(db, t);
+    db.looks = db.looks.filter(i => !(i.id === id && canTouch(a, i.owner))); save(db);
+  },
+  async listUsers(t) {
+    const db = load(); admin(auth(db, t));
+    return Object.values(db.accounts).map(a => ({
+      username: a.username, role: a.role, created_at: a.created_at,
+      items: db.items.filter(i => i.owner === a.username).length,
+      looks: db.looks.filter(i => i.owner === a.username).length,
+    })).sort((a, b) => (a.created_at > b.created_at ? 1 : -1));
+  },
+  async createUser(t, u, p, role) {
+    const db = load(); admin(auth(db, t));
+    u = (u || '').trim();
+    if (!/^[A-Za-z0-9_.-]{2,32}$/.test(u)) fail('Username: 2–32 letters, numbers, dot, dash or underscore');
+    if ((p || '').length < 4) fail('Password must be at least 4 characters');
+    if (db.accounts[u.toLowerCase()]) fail('That username is taken');
+    const salt = rand(16);
+    db.accounts[u.toLowerCase()] = { username: u, role: role === 'admin' ? 'admin' : 'user', salt, hash: await pbkdf2(p, salt), created_at: new Date().toISOString() };
+    save(db);
+  },
+  async updateUser(t, u, p, role) {
+    const db = load(); const me = auth(db, t); admin(me);
+    const a = db.accounts[(u || '').toLowerCase()]; if (!a) fail('No such user');
+    if (p) {
+      if (p.length < 4) fail('Password must be at least 4 characters');
+      a.salt = rand(16); a.hash = await pbkdf2(p, a.salt);
+      for (const [k, v] of Object.entries(db.sessions)) if (v === a.username.toLowerCase() && a !== me) delete db.sessions[k];
+    }
+    if (role) {
+      if (a === me && role !== 'admin') fail('You cannot remove your own admin rights');
+      a.role = role === 'admin' ? 'admin' : 'user';
+    }
+    save(db);
+  },
+  async deleteUser(t, u) {
+    const db = load(); const me = auth(db, t); admin(me);
+    const a = db.accounts[(u || '').toLowerCase()]; if (!a) fail('No such user');
+    if (a === me) fail('You cannot delete your own account');
+    delete db.accounts[u.toLowerCase()];
+    db.items = db.items.filter(i => i.owner !== a.username);
+    db.looks = db.looks.filter(i => i.owner !== a.username);
+    for (const [k, v] of Object.entries(db.sessions)) if (v === u.toLowerCase()) delete db.sessions[k];
+    save(db);
+  },
+};
+
+// ── public API (token handled here) ────────────────────────
+const B = isCloud ? cloud : local;
+let token = localStorage.getItem(TOKEN_KEY);
+const T = () => token;
+
+export const api = {
+  hasSession: () => !!token,
+  async login(u, p) {
+    const r = await B.login(u, p);
+    token = r.token; localStorage.setItem(TOKEN_KEY, token);
+    return { username: r.username, role: r.role };
+  },
+  me: () => B.me(T()),
+  async logout() { try { await B.logout(T()); } catch {} token = null; localStorage.removeItem(TOKEN_KEY); },
+  listItems: owner => B.listItems(T(), owner),
+  saveItem: (owner, item) => B.saveItem(T(), owner, item),
+  deleteItem: id => B.deleteItem(T(), id),
+  listLooks: owner => B.listLooks(T(), owner),
+  saveLook: (owner, look) => B.saveLook(T(), owner, look),
+  deleteLook: id => B.deleteLook(T(), id),
+  listUsers: () => B.listUsers(T()),
+  createUser: (u, p, r) => B.createUser(T(), u, p, r),
+  updateUser: (u, p, r) => B.updateUser(T(), u, p, r),
+  deleteUser: u => B.deleteUser(T(), u),
+};
