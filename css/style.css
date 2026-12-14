@@ -453,3 +453,14 @@ textarea.input { font-family: inherit; height: auto; padding: 14px 18px; resize:
 .setup-card .btn { width: 100%; justify-content: center; }
 .setup-card .form-error { min-height: 0; }
 .badge.wait { background: rgba(255,214,165,.16); color: var(--gold); }
+
+/* ── iPhone safe areas (home-screen app, notch / Dynamic Island) ── */
+.topbar { padding-top: calc(18px + env(safe-area-inset-top)); padding-left: max(4vw, env(safe-area-inset-left)); padding-right: max(4vw, env(safe-area-inset-right)); }
+.login { padding-top: max(6vh, calc(24px + env(safe-area-inset-top))); }
+.overlay { padding-top: max(20px, calc(12px + env(safe-area-inset-top))); padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+#toasts { bottom: calc(24px + env(safe-area-inset-bottom)); }
+@media (max-width: 860px) {
+  .topbar { padding: calc(10px + env(safe-area-inset-top)) 18px 12px; }
+  .login { padding-top: max(5vh, calc(20px + env(safe-area-inset-top))); }
+  #toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
