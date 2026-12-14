@@ -317,7 +317,7 @@ function renderCloset(v) {
   v.innerHTML = `
     <div class="page-head">
       <div><p class="eyebrow">${S.items.length} pieces</p><h1 class="display">${viewingOther() ? esc(S.owner) + "'s" : 'Your'} <em>closet</em></h1>${banner()}</div>
-      <button class="btn btn-primary" data-act="add">+ Add piece</button>
+      <div class="head-acts">${isAdmin() && S.items.length ? `<button class="btn btn-danger" data-act="empty">Empty closet</button>` : ''}<button class="btn btn-primary" data-act="add">+ Add piece</button></div>
     </div>
     <div class="closet-tools">
       <div class="seg">${[['all', 'All'], ...CATEGORIES.map(c => [c.key, c.label])].map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}">${l}<span class="n">${counts[k]}</span></button>`).join('')}</div>
@@ -332,6 +332,24 @@ function renderCloset(v) {
   $$('[data-tab]', v).forEach(b => b.onclick = () => { S.tab = b.dataset.tab; renderCloset(v); });
   $$('[data-item]', v).forEach(c => c.onclick = () => showItem(S.items.find(i => i.id === c.dataset.item)));
   const sb = $('[data-act=sample]', v); if (sb) sb.onclick = addSample;
+  const eb = $('[data-act=empty]', v); if (eb) eb.onclick = () => emptyCloset(S.owner || S.user.username);
+}
+async function emptyCloset(owner) {
+  const me = owner.toLowerCase() === S.user.username.toLowerCase();
+  const whose = me ? 'your' : esc(owner) + '’s';
+  const ok = await confirmBox(`Empty ${whose} closet?`,
+    `Every piece and photo in <b>${whose}</b> closet, and all saved looks, will be permanently deleted. This cannot be undone.`, 'Empty closet');
+  if (!ok) return false;
+  try {
+    await guard(() => api.adminUser(owner, 'clear_closet'));
+    await guard(() => api.adminUser(owner, 'clear_looks'));
+  } catch { return false; }
+  if ((S.owner || S.user.username).toLowerCase() === owner.toLowerCase()) {
+    S.results = []; S.anchor = null; await loadCloset();
+    if (location.hash.includes('closet') || $('[data-act=empty]')) go('closet');
+  }
+  toast(me ? 'Your closet is empty now' : `${owner}’s closet is empty now`);
+  return true;
 }
 function card(it, i) {
   const c = color(it.color);
@@ -586,7 +604,7 @@ function openSaved(l) {
 // ── admin ──  (see admin.js)
 function renderAdmin(v) { if (!isAdmin()) return go('stylist'); return adminView(v, ctx); }
 const ctx = {
-  S, api, isCloud, esc, toast, modal, confirmBox, guard, go, renderShell, loadCloset, I, STRICT,
+  emptyCloset, S, api, isCloud, esc, toast, modal, confirmBox, guard, go, renderShell, loadCloset, I, STRICT,
   async openCloset(u) { S.owner = u.toLowerCase() === S.user.username.toLowerCase() ? null : u; S.results = []; S.anchor = null; S.tab = 'all'; await loadCloset(); go('closet'); },
   async refreshMe() { S.user = await api.me(); },
 };

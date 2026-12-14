@@ -72,6 +72,7 @@ function tabMembers(box, ctx, refresh) {
           <small>${u.items} pieces · ${u.looks} looks · ${online(u) ? '<span class="ok">online now</span>' : 'active ' + ago(u.last_seen)} · ${u.sessions ?? 0} device${u.sessions == 1 ? '' : 's'} signed in</small></div>
         <div class="acts">
           <button class="btn btn-ghost btn-sm" data-open="${esc(u.username)}">Open closet</button>
+          <button class="btn btn-danger btn-sm" data-empty="${esc(u.username)}" ${Number(u.items) + Number(u.looks) ? '' : 'disabled'} title="Delete every piece and saved look">Empty closet</button>
           <button class="btn btn-primary btn-sm" data-manage="${esc(u.username)}">Manage</button>
         </div></div>`;
     }).join('') : '<p class="muted" style="padding:20px">No member matches that search.</p>';
@@ -106,6 +107,7 @@ function tabMembers(box, ctx, refresh) {
   };
   const bindRows = () => {
     $$('[data-open]', box).forEach(b => b.onclick = () => ctx.openCloset(b.dataset.open));
+    $$('[data-empty]', box).forEach(b => b.onclick = async () => { if (await ctx.emptyCloset(b.dataset.empty)) refresh(); });
     $$('[data-manage]', box).forEach(b => b.onclick = () => manageUser(ctx, users.find(u => u.username === b.dataset.manage), refresh));
   };
   $('#uq', box).oninput = e => { S.userQuery = e.target.value; $('#ulist', box).innerHTML = rows(); bindRows(); };
@@ -140,7 +142,7 @@ function manageUser(ctx, u, refresh) {
       ${isMe ? '' : act(u.suspended ? 'unsuspend' : 'suspend', u.suspended ? '↺' : '⏸', u.suspended ? 'Restore access' : 'Suspend', u.suspended ? 'Let them sign in again' : 'Block sign-in, keep their data', u.suspended ? '' : 'warn')}
       ${act('signout', '⎋', 'Sign out everywhere', `${u.sessions ?? 0} device${u.sessions == 1 ? '' : 's'} signed in`)}
       ${act('clear_looks', '♡', 'Clear saved looks', 'Delete all their saved looks', 'warn')}
-      ${act('clear_closet', '🗑', 'Empty closet', 'Delete every piece', 'danger')}
+      ${act('clear_closet', '🗑', 'Empty closet', 'Every piece and saved look', 'danger')}
       ${isMe ? '' : act('delete', '✕', 'Delete account', 'Account, closet & looks', 'danger')}
     </div>`);
   const done = (msg) => { m.close(); toast(msg); refresh(); };
@@ -184,7 +186,8 @@ function manageUser(ctx, u, refresh) {
       if (!(await confirmBox('Clear saved looks?', `All <b>${u.looks}</b> saved looks of <b>${esc(u.username)}</b> will be deleted. This cannot be undone.`, 'Clear looks'))) return;
       return run(() => api.adminUser(u.username, 'clear_looks'), 'Saved looks cleared');
     }
-    if (a === 'clear_closet') {
+    if (a === 'clear_closet') { m.close(); if (await ctx.emptyCloset(u.username)) refresh(); return; }
+    if (a === 'clear_closet_old') {
       if (!(await confirmBox('Empty this closet?', `All <b>${u.items}</b> pieces and their photos in <b>${esc(u.username)}</b>'s closet will be deleted. This cannot be undone.`, 'Empty closet'))) return;
       try { await guard(() => api.adminUser(u.username, 'clear_closet')); if ((S.owner || S.user.username).toLowerCase() === u.username.toLowerCase()) await ctx.loadCloset(); done('Closet emptied'); } catch {}
       return;

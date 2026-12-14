@@ -398,3 +398,6 @@ textarea.input { font-family: inherit; height: auto; padding: 14px 18px; resize:
   .admin-tabs { width: 100%; overflow-x: auto; }
   .backup { flex-direction: column; }
 }
+.head-acts { display: flex; gap: 10px; flex-wrap: wrap; }
+.btn-danger:hover { background: rgba(255, 122, 138, .24); }
+.btn:disabled { opacity: .4; pointer-events: none; }
