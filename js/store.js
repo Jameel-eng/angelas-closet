@@ -46,6 +46,7 @@ const cloud = {
   moveItem: (t, id, to, copy) => rpc('app_move_item', { p_token: t, p_id: id, p_to: to, p_copy: !!copy }),
   activity: (t, n) => rpc('app_activity', { p_token: t, p_limit: n || 300 }),
   exportAll: t => rpc('app_export', { p_token: t }),
+  resetFaceId: (t, u) => rpc('app_reset_faceid', { p_token: t, p_username: u }),
 };
 
 // ── local ──────────────────────────────────────────────────
@@ -234,9 +235,12 @@ export const api = {
   hasSession: () => !!token,
   async login(u, p) {
     const r = await B.login(u, p);
+    if (r.setup) return { username: r.username, role: r.role, setup: true, token: r.token };
     token = r.token; localStorage.setItem(TOKEN_KEY, token);
     return { username: r.username, role: r.role };
   },
+  adopt(t) { token = t; localStorage.setItem(TOKEN_KEY, t); },
+  token: () => token,
   me: () => B.me(T()),
   async logout() { try { await B.logout(T()); } catch {} token = null; localStorage.removeItem(TOKEN_KEY); },
   listItems: owner => B.listItems(T(), owner),
@@ -255,4 +259,5 @@ export const api = {
   moveItem: (id, to, copy) => B.moveItem(T(), id, to, copy),
   activity: n => B.activity(T(), n),
   exportAll: () => B.exportAll(T()),
+  resetFaceId: u => (B.resetFaceId ? B.resetFaceId(T(), u) : Promise.resolve()),
 };

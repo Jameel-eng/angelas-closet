@@ -2,6 +2,7 @@ import { api, isCloud } from './store.js';
 import { TYPES, CATEGORIES, COLORS, PATTERNS, color, typeOf, garmentSVG, nearestColor } from './catalog.js';
 import { generate, bestPartners, whatsMissing } from './engine.js';
 import { renderAdmin as adminView } from './admin.js';
+import * as FaceID from './faceid.js';
 
 // ── tiny helpers ───────────────────────────────────────────
 const $ = (s, el = document) => el.querySelector(s);
@@ -55,7 +56,7 @@ const pushRecent = sigs => localStorage.setItem(recentKey(), JSON.stringify([...
 async function guard(fn) {
   try { return await fn(); }
   catch (e) {
-    if (e.auth) { await api.logout(); S.user = null; renderLogin(); toast(e.message, true); }
+    if (e.auth) { await api.logout(); S.user = null; S.owner = null; renderLogin(); toast(e.message, true); }
     else toast(e.message || 'Something went wrong', true);
     throw e;
   }
@@ -72,6 +73,10 @@ function announcementBar() {
 
 // ── boot ───────────────────────────────────────────────────
 (async function boot() {
+  if (FaceID.deviceUser()) {
+    if (api.hasSession()) await api.logout();
+    return renderLogin();
+  }
   if (api.hasSession()) {
     try { S.user = await api.me(); await loadCloset(); return renderShell(); }
     catch { await api.logout(); }
@@ -80,7 +85,33 @@ function announcementBar() {
 })();
 
 // ── login ──────────────────────────────────────────────────
+// Face ID helpers
+const faceCtx = {
+  esc,
+  async enter(r) { api.adopt(r.token); await enter({ username: r.username, role: r.role }); },
+  usePassword() { S.usePassword = true; renderLogin(); },
+  back() { renderLogin(); },
+};
+async function enter(user, welcome) {
+  S.user = user; S.owner = null; S.view = 'stylist'; S.results = []; S.anchor = null;
+  await loadCloset();
+  renderShell();
+  if (welcome) toast(welcome);
+}
+function lockNow() {
+  api.logout(); S.user = null; S.owner = null; S.usePassword = false;
+  document.querySelectorAll('.overlay').forEach(o => o.remove());
+  renderLogin();
+}
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000 && S.user && FaceID.deviceUser() && !document.querySelector('.lock')) lockNow();
+});
+
 function renderLogin() {
+  if (FaceID.deviceUser() && !S.usePassword) { app.innerHTML = ''; return FaceID.showLock(faceCtx); }
+  S.usePassword = false;
   const demo = [
     { type: 'blazer', color: 'navy' }, { type: 'sneakers', color: 'white' }, { type: 'sweater', color: 'camel' },
   ];
@@ -113,11 +144,10 @@ function renderLogin() {
     const btn = e.target.querySelector('button[type=submit]');
     btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>';
     try {
-      S.user = await api.login($('#u').value, $('#p').value);
-      S.owner = null; S.view = 'stylist'; S.results = [];
-      await loadCloset();
-      renderShell();
-      toast(`Welcome, ${S.user.username} ✦`);
+      const r = await api.login($('#u').value, $('#p').value);
+      if (r.setup) { btn.disabled = false; btn.textContent = 'Open the closet'; return FaceID.showSetup(r, faceCtx); }
+      await enter(r, `Welcome, ${r.username} ✦`);
+      FaceID.offer({ modal, toast, token: api.token, username: r.username });
     } catch (err) {
       $('#loginErr').textContent = err.message;
       $('.login-card').classList.remove('shake'); void $('.login-card').offsetWidth; $('.login-card').classList.add('shake');
@@ -142,7 +172,7 @@ function renderShell() {
     <div class="user-chip">
       <span class="avatar">${esc(S.user.username[0].toUpperCase())}</span>
       <span class="who">${esc(S.user.username)}${isAdmin() ? '<span class="role">Admin</span>' : ''}</span>
-      <button id="logout" title="Sign out">${I.out}</button>
+      <button id="logout" title="${FaceID.deviceUser() ? 'Lock' : 'Sign out'}">${I.out}</button>
     </div>
   </header>
   <div id="annBox">${announcementBar()}</div>
@@ -150,7 +180,7 @@ function renderShell() {
   <nav class="tabbar">${nav}</nav>`;
   const ax = $('[data-act=ann-x]'); if (ax) ax.onclick = () => { localStorage.setItem(annKey(S.settings.announcement.text), '1'); $('#annBox').innerHTML = ''; };
   $$('[data-nav]').forEach(b => b.onclick = () => go(b.dataset.nav));
-  $('#logout').onclick = async () => { await api.logout(); S.user = null; S.owner = null; renderLogin(); };
+  $('#logout').onclick = async () => { if (FaceID.deviceUser()) return lockNow(); await api.logout(); S.user = null; S.owner = null; renderLogin(); };
   renderView();
 }
 function go(view) {
