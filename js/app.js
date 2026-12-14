@@ -19,7 +19,7 @@ const I = {
   x: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
 };
-const LOGO = '<svg viewBox="0 0 100 100"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd6a5"/><stop offset=".5" stop-color="#ff9ecf"/><stop offset="1" stop-color="#b69cff"/></linearGradient></defs><path d="M50 10 L60 26 Q50 33 40 26 Z M24 42 L50 30 L76 42 L92 86 L8 86 Z" fill="url(#lg)"/></svg>';
+const LOGO = '<svg viewBox="0 0 100 100"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe2bd"/><stop offset=".5" stop-color="#ff9ecf"/><stop offset="1" stop-color="#b69cff"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M50 50 V44 C50 39 61 37 61 27 C61 20.5 56 16 50 16 C44 16 39.5 20.5 39 26"/><path d="M50 50 L10 76 C5 79.5 7 86 13 86 H87 C93 86 95 79.5 90 76 Z"/></g><path d="M84 8 Q85.5 16.5 94 18 Q85.5 19.5 84 28 Q82.5 19.5 74 18 Q82.5 16.5 84 8 Z" fill="#ffe2bd"/></svg>';
 
 function toast(msg, err) {
   const t = document.createElement('div');
