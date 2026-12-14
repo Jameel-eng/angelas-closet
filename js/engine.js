@@ -241,7 +241,7 @@ export function whatsMissing(items) {
 }
 
 export function generate(items, opts = {}) {
-  const { occasion = 'any', weather = 'any', anchorId = null, count = 6, recent = [] } = opts;
+  const { occasion = 'any', weather = 'any', anchorId = null, count = 6, recent = [], minScore = 68 } = opts;
   const wOK = WEATHER[weather] || WEATHER.any;
   const usable = items.filter(i => wOK(typeOf(i.type)) || i.id === anchorId);
   const by = r => usable.filter(i => typeOf(i.type).role === r);
@@ -318,11 +318,12 @@ export function generate(items, opts = {}) {
   valid.forEach(v => { v.sig = sig(v.look); v.jitter = v.score + Math.random() * 3; });
   valid.sort((a, b) => b.jitter - a.jitter);
   const best = valid[0].score;
-  const floor = Math.max(68, best - 12);
+  if (best < minScore) return { looks: [], tried: cores.length, valid: valid.length, belowBar: true };
+  const floor = Math.max(minScore, best - 12);
   const recentSet = new Set(recent);
   let pool = valid.filter(v => v.score >= floor && !recentSet.has(v.sig));
-  if (pool.length < count) pool = valid.filter(v => v.score >= Math.min(floor, best - 18));
-  if (!pool.length) pool = valid;
+  if (pool.length < count) pool = valid.filter(v => v.score >= Math.max(minScore, Math.min(floor, best - 18)));
+  if (!pool.length) pool = valid.filter(v => v.score >= minScore);
 
   const chosen = [];
   const overlap = (a, b) => ['base', 'mid', 'outer', 'bottom', 'shoes'].filter(k => a[k] && b[k] && a[k].id === b[k].id).length;

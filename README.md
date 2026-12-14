@@ -14,14 +14,20 @@ Looks are picked at random from the top results, and recently shown looks are sk
 ## Accounts
 
 - Nobody can sign up. Only an admin can create accounts, in **Admin → Create an account**.
-- Each member sees only their own closet. Admins can open any closet, edit it, style it, reset passwords, promote or demote members, and delete accounts.
+- Each member sees only their own closet.
+- The **Admin** control room has four tabs:
+  - **Members:** create accounts (with a password generator and copyable login details), search, see who is online, last sign-in and how many devices are signed in. For each member: open closet, rename, new password, make admin or member, suspend or restore access, sign out everywhere, clear saved looks, empty closet, delete account.
+  - **Activity:** a log of sign-ins (including wrong passwords and blocked attempts), account changes, closet changes and setting changes, with filters.
+  - **Settings:** an announcement banner shown to every member, a maintenance lock that closes the app to everyone except admins, and stylist strictness (Relaxed 60%, Balanced 68%, Strict 78% minimum match).
+  - **Backup:** download everything (accounts, pieces with photos, looks, settings) as one file. Passwords are never included.
+- Admins can also copy or move any piece into another member's closet from the piece's detail view.
 
 ## Cloud database
 
 The live app is connected to a Supabase database, so accounts, closets and photos are saved online and work on every device. To connect a different database:
 
 1. Create a free project at <https://supabase.com>.
-2. Open **SQL Editor**, paste all of [`supabase/setup.sql`](supabase/setup.sql) and click **Run**. This creates the tables, the security rules and the admin account.
+2. Open **SQL Editor**, paste all of [`supabase/setup.sql`](supabase/setup.sql) and click **Run**, then do the same with [`supabase/002_admin.sql`](supabase/002_admin.sql). This creates the tables, the security rules, the admin tools and the admin account.
 3. Open **Project Settings → API** and copy the **Project URL** and the **anon / publishable key**.
 4. Put both values in [`js/config.js`](js/config.js) and push the change. GitHub Pages updates on its own.
 

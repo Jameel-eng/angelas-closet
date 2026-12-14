@@ -1,6 +1,7 @@
 import { api, isCloud } from './store.js';
 import { TYPES, CATEGORIES, COLORS, PATTERNS, color, typeOf, garmentSVG, nearestColor } from './catalog.js';
 import { generate, bestPartners, whatsMissing } from './engine.js';
+import { renderAdmin as adminView } from './admin.js';
 
 // ── tiny helpers ───────────────────────────────────────────
 const $ = (s, el = document) => el.querySelector(s);
@@ -41,7 +42,9 @@ const itemName = i => i.name || `${color(i.color).label} ${typeOf(i.type).label.
 const S = {
   user: null, view: 'stylist', owner: null, items: [], looks: [],
   filters: { occasion: 'any', weather: 'any' }, results: [], current: 0, tab: 'all', anchor: null,
+  settings: {}, adminTab: 'members', userQuery: '',
 };
+const STRICT = { relaxed: 60, balanced: 68, strict: 78 };
 const isAdmin = () => S.user?.role === 'admin';
 const ownerName = () => S.owner || S.user.username;
 const viewingOther = () => S.owner && S.owner.toLowerCase() !== S.user.username.toLowerCase();
@@ -58,7 +61,13 @@ async function guard(fn) {
   }
 }
 async function loadCloset() {
-  [S.items, S.looks] = await guard(() => Promise.all([api.listItems(S.owner), api.listLooks(S.owner)]));
+  [S.items, S.looks, S.settings] = await guard(() => Promise.all([api.listItems(S.owner), api.listLooks(S.owner), api.settings().catch(e => { if (e.auth) throw e; return {}; })]));
+}
+const annKey = t => 'atelier.ann.' + [...(t || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
+function announcementBar() {
+  const a = S.settings.announcement;
+  if (!a || !a.text || localStorage.getItem(annKey(a.text))) return '';
+  return `<div class="announce glass"><span class="announce-ic">${I.spark}</span><p>${esc(a.text)}</p><button class="btn-icon" data-act="ann-x" title="Dismiss">${I.x}</button></div>`;
 }
 
 // ── boot ───────────────────────────────────────────────────
@@ -129,14 +138,17 @@ function renderShell() {
   <header class="topbar">
     <div class="brand"><span class="brand-mark">${LOGO}</span>Angela's Closet</div>
     <nav class="nav">${nav}</nav>
+    ${isAdmin() && S.settings.maintenance?.on ? '<span class="maint-pill" title="Only admins can sign in right now">Maintenance on</span>' : ''}
     <div class="user-chip">
       <span class="avatar">${esc(S.user.username[0].toUpperCase())}</span>
       <span class="who">${esc(S.user.username)}${isAdmin() ? '<span class="role">Admin</span>' : ''}</span>
       <button id="logout" title="Sign out">${I.out}</button>
     </div>
   </header>
+  <div id="annBox">${announcementBar()}</div>
   <main class="view" id="view"></main>
   <nav class="tabbar">${nav}</nav>`;
+  const ax = $('[data-act=ann-x]'); if (ax) ax.onclick = () => { localStorage.setItem(annKey(S.settings.announcement.text), '1'); $('#annBox').innerHTML = ''; };
   $$('[data-nav]').forEach(b => b.onclick = () => go(b.dataset.nav));
   $('#logout').onclick = async () => { await api.logout(); S.user = null; S.owner = null; renderLogin(); };
   renderView();
@@ -210,7 +222,8 @@ function renderIntro() {
   $('#styleMe').onclick = e => { style(); const r = e.target.getBoundingClientRect(); sparkle(r.left + r.width / 2, r.top + r.height / 2); renderResults(); };
 }
 function style() {
-  const { looks } = generate(S.items, { ...S.filters, anchorId: S.anchor, recent: getRecent(), count: 7 });
+  const minScore = STRICT[S.settings.strictness?.level] ?? STRICT.balanced;
+  const { looks } = generate(S.items, { ...S.filters, anchorId: S.anchor, recent: getRecent(), count: 7, minScore });
   S.results = looks; S.current = 0;
   if (looks.length) pushRecent(looks.map(l => l.sig));
 }
@@ -371,11 +384,27 @@ function showItem(it) {
           : '<p class="muted" style="font-size:14px;line-height:1.6">Nothing in this closet makes a complete, well-matched outfit with this piece yet. Add more pieces and the stylist will find its partners.</p>'}
       </div>
     </div>
+    ${isAdmin() ? `<div class="admin-move"><span class="eyebrow">Admin</span><select class="input" data-to><option value="">Send this piece to…</option></select>
+      <button class="btn btn-ghost btn-sm" data-copy>Copy</button><button class="btn btn-ghost btn-sm" data-move>Move</button></div>` : ''}
     <div class="foot">
       <button class="btn btn-danger btn-sm" data-del>Delete</button>
       <div class="right"><button class="btn btn-ghost" data-edit>Edit</button>${partners.length ? `<button class="btn btn-primary" data-style>${I.spark} Style this piece</button>` : ''}</div>
     </div>`);
   $('[data-edit]', m.el).onclick = () => { m.close(); editItem(it); };
+  if (isAdmin()) {
+    const sel = $('[data-to]', m.el);
+    api.listUsers().then(us => { sel.innerHTML += us.filter(u => u.username !== it.owner).map(u => `<option>${esc(u.username)}</option>`).join(''); }).catch(() => {});
+    const send = async copy => {
+      const to = sel.value; if (!to) return toast('Choose who to send it to', true);
+      try {
+        await guard(() => api.moveItem(it.id, to, copy));
+        if (!copy) { S.items = S.items.filter(i => i.id !== it.id); S.results = []; m.close(); renderView(); }
+        toast(copy ? `Copied to ${to}'s closet` : `Moved to ${to}'s closet`);
+      } catch {}
+    };
+    $('[data-copy]', m.el).onclick = () => send(true);
+    $('[data-move]', m.el).onclick = () => send(false);
+  }
   const st = $('[data-style]', m.el);
   if (st) st.onclick = () => { m.close(); S.anchor = it.id; S.filters = { occasion: 'any', weather: 'any' }; style(); go('stylist'); };
   $('[data-del]', m.el).onclick = async () => {
@@ -554,73 +583,10 @@ function openSaved(l) {
     <ul class="reasons" style="margin-top:20px">${(l.reasons || []).map(r => `<li>${esc(r)}</li>`).join('')}</ul>`);
 }
 
-// ── admin ──────────────────────────────────────────────────
-async function renderAdmin(v) {
-  if (!isAdmin()) return go('stylist');
-  v.innerHTML = `<div class="page-head"><div><p class="eyebrow">Control room</p><h1 class="display">Admin <em>panel</em></h1></div></div><div class="glass empty"><span class="spinner" style="border-color:rgba(255,255,255,.2);border-top-color:#fff"></span></div>`;
-  let users;
-  try { users = await guard(() => api.listUsers()); } catch { return; }
-  const totalItems = users.reduce((a, u) => a + Number(u.items), 0), totalLooks = users.reduce((a, u) => a + Number(u.looks), 0);
-  v.innerHTML = `
-    <div class="page-head"><div><p class="eyebrow">Control room</p><h1 class="display">Admin <em>panel</em></h1></div></div>
-    ${isCloud ? '' : `<div class="notice"><b>Local mode.</b> Accounts and closets are stored in this browser only. To let people sign in from their own phones, connect the free cloud database — see the README in the GitHub repository (“Connect the cloud”).</div>`}
-    <div class="stats">
-      <div class="glass stat"><p class="eyebrow">Members</p><b>${users.length}</b></div>
-      <div class="glass stat"><p class="eyebrow">Pieces stored</p><b>${totalItems}</b></div>
-      <div class="glass stat"><p class="eyebrow">Saved looks</p><b>${totalLooks}</b></div>
-    </div>
-    <div class="admin-cols">
-      <div class="glass panel">
-        <h3>Create an account</h3>
-        <p class="muted" style="font-size:14px;line-height:1.6;margin:-8px 0 18px">Nobody can sign up on their own — every account is created here.</p>
-        <form id="newUser">
-          <div class="field"><label>Username</label><input class="input" name="u" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. sara"></div>
-          <div class="field"><label>Password</label><input class="input" name="p" required autocomplete="new-password" minlength="4"></div>
-          <div class="field"><label>Role</label><select class="input" name="r"><option value="user">Member</option><option value="admin">Admin</option></select></div>
-          <button class="btn btn-primary" type="submit" style="margin-top:6px">Create account</button>
-        </form>
-      </div>
-      <div class="glass panel">
-        <h3>All members</h3>
-        <div class="users">${users.map(u => {
-          const me = u.username.toLowerCase() === S.user.username.toLowerCase();
-          return `<div class="urow">
-            <span class="avatar">${esc(u.username[0].toUpperCase())}</span>
-            <div class="name"><b>${esc(u.username)} ${u.role === 'admin' ? '<span class="badge">Admin</span>' : ''} ${me ? '<span class="badge" style="background:rgba(182,156,255,.18);color:#cdbcff">You</span>' : ''}</b>
-              <small>${u.items} pieces · ${u.looks} saved looks · since ${new Date(u.created_at).toLocaleDateString()}</small></div>
-            <div class="acts">
-              <button class="btn btn-ghost btn-sm" data-view="${esc(u.username)}">Open closet</button>
-              <button class="btn btn-ghost btn-sm" data-pw="${esc(u.username)}">Password</button>
-              ${me ? '' : `<button class="btn btn-ghost btn-sm" data-role="${esc(u.username)}" data-to="${u.role === 'admin' ? 'user' : 'admin'}">${u.role === 'admin' ? 'Make member' : 'Make admin'}</button>
-              <button class="btn btn-danger btn-sm" data-delu="${esc(u.username)}">Delete</button>`}
-            </div></div>`;
-        }).join('')}</div>
-      </div>
-    </div>`;
-  $('#newUser', v).onsubmit = async e => {
-    e.preventDefault(); const f = e.target; const b = f.querySelector('button'); b.disabled = true;
-    try { await guard(() => api.createUser(f.u.value.trim(), f.p.value, f.r.value)); toast(`Account “${f.u.value.trim()}” created`); renderAdmin(v); }
-    catch { b.disabled = false; }
-  };
-  $$('[data-view]', v).forEach(b => b.onclick = async () => {
-    const u = b.dataset.view;
-    S.owner = u.toLowerCase() === S.user.username.toLowerCase() ? null : u; S.results = []; S.anchor = null; S.tab = 'all';
-    await loadCloset(); go('closet');
-  });
-  $$('[data-pw]', v).forEach(b => b.onclick = () => {
-    const u = b.dataset.pw;
-    const m = modal(`<h2>New password</h2><p class="muted" style="margin-bottom:20px">For <b>${esc(u)}</b>. They will be signed out on other devices.</p>
-      <form id="pwf" style="display:flex;flex-direction:column;gap:14px"><input class="input" name="p" type="text" minlength="4" required autocomplete="off" placeholder="At least 4 characters">
-      <div class="foot" style="margin-top:6px"><div class="right"><button type="button" class="btn btn-ghost" data-c>Cancel</button><button class="btn btn-primary">Update password</button></div></div></form>`, 'narrow');
-    $('[data-c]', m.el).onclick = m.close;
-    $('#pwf', m.el).onsubmit = async e => { e.preventDefault(); try { await guard(() => api.updateUser(u, e.target.p.value, null)); m.close(); toast('Password updated'); } catch {} };
-  });
-  $$('[data-role]', v).forEach(b => b.onclick = async () => {
-    try { await guard(() => api.updateUser(b.dataset.role, null, b.dataset.to)); toast('Role updated'); renderAdmin(v); } catch {}
-  });
-  $$('[data-delu]', v).forEach(b => b.onclick = async () => {
-    const u = b.dataset.delu;
-    if (!(await confirmBox(`Delete ${u}?`, `The account <b>${esc(u)}</b>, their whole closet and saved looks will be permanently deleted. This cannot be undone.`, 'Delete account'))) return;
-    try { await guard(() => api.deleteUser(u)); if (S.owner === u) S.owner = null; toast('Account deleted'); renderAdmin(v); } catch {}
-  });
-}
+// ── admin ──  (see admin.js)
+function renderAdmin(v) { if (!isAdmin()) return go('stylist'); return adminView(v, ctx); }
+const ctx = {
+  S, api, isCloud, esc, toast, modal, confirmBox, guard, go, renderShell, loadCloset, I, STRICT,
+  async openCloset(u) { S.owner = u.toLowerCase() === S.user.username.toLowerCase() ? null : u; S.results = []; S.anchor = null; S.tab = 'all'; await loadCloset(); go('closet'); },
+  async refreshMe() { S.user = await api.me(); },
+};

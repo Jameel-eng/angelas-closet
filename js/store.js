@@ -27,7 +27,7 @@ async function rpc(fn, args = {}) {
 }
 
 const cloud = {
-  login: (u, p) => rpc('app_login', { p_username: u, p_password: p }),
+  async login(u, p) { const r = await rpc('app_login', { p_username: u, p_password: p }); if (r && r.error) throw new Error(r.error); return r; },
   me: t => rpc('app_me', { p_token: t }),
   logout: t => rpc('app_logout', { p_token: t }),
   listItems: (t, owner) => rpc('app_list_items', { p_token: t, p_owner: owner || null }),
@@ -40,6 +40,12 @@ const cloud = {
   createUser: (t, u, p, role) => rpc('app_create_user', { p_token: t, p_username: u, p_password: p, p_role: role }),
   updateUser: (t, u, p, role) => rpc('app_update_user', { p_token: t, p_username: u, p_password: p || null, p_role: role || null }),
   deleteUser: (t, u) => rpc('app_delete_user', { p_token: t, p_username: u }),
+  settings: t => rpc('app_settings', { p_token: t }),
+  setSetting: (t, k, v) => rpc('app_set_setting', { p_token: t, p_key: k, p_value: v }),
+  adminUser: (t, u, action, value) => rpc('app_admin_user', { p_token: t, p_username: u, p_action: action, p_value: value ?? null }),
+  moveItem: (t, id, to, copy) => rpc('app_move_item', { p_token: t, p_id: id, p_to: to, p_copy: !!copy }),
+  activity: (t, n) => rpc('app_activity', { p_token: t, p_limit: n || 300 }),
+  exportAll: t => rpc('app_export', { p_token: t }),
 };
 
 // ── local ──────────────────────────────────────────────────
@@ -72,6 +78,8 @@ function auth(db, t) {
   const s = db.sessions[t];
   const a = s && db.accounts[s];
   if (!a) fail('Session expired. Please sign in again.', true);
+  if (a.suspended) fail('This account is suspended. Contact the administrator.', true);
+  if (a.role !== 'admin' && db.settings?.maintenance?.on) fail('The closet is closed for maintenance. Please come back soon.', true);
   return a;
 }
 function closet(db, a, owner) {
@@ -89,6 +97,9 @@ const local = {
     const db = load();
     const a = db.accounts[(u || '').trim().toLowerCase()];
     if (!a || (await pbkdf2(p, a.salt)) !== a.hash) { await new Promise(r => setTimeout(r, 400)); fail('Wrong username or password'); }
+    if (a.suspended) fail('This account is suspended. Contact the administrator.');
+    if (a.role !== 'admin' && db.settings?.maintenance?.on) fail('The closet is closed for maintenance. Please come back soon.');
+    a.last_login = a.last_seen = new Date().toISOString();
     const token = rand(24);
     db.sessions[token] = a.username.toLowerCase();
     save(db);
@@ -131,7 +142,9 @@ const local = {
   async listUsers(t) {
     const db = load(); admin(auth(db, t));
     return Object.values(db.accounts).map(a => ({
-      username: a.username, role: a.role, created_at: a.created_at,
+      username: a.username, role: a.role, created_at: a.created_at, suspended: !!a.suspended,
+      last_login: a.last_login || null, last_seen: a.last_seen || null,
+      sessions: Object.values(db.sessions).filter(v => v === a.username.toLowerCase()).length,
       items: db.items.filter(i => i.owner === a.username).length,
       looks: db.looks.filter(i => i.owner === a.username).length,
     })).sort((a, b) => (a.created_at > b.created_at ? 1 : -1));
@@ -170,6 +183,46 @@ const local = {
     for (const [k, v] of Object.entries(db.sessions)) if (v === u.toLowerCase()) delete db.sessions[k];
     save(db);
   },
+  async settings(t) { const db = load(); auth(db, t); return db.settings || {}; },
+  async setSetting(t, k, v) { const db = load(); admin(auth(db, t)); db.settings = { ...(db.settings || {}), [k]: v }; save(db); },
+  async adminUser(t, u, action, value) {
+    const db = load(); const me = auth(db, t); admin(me);
+    const a = db.accounts[(u || '').toLowerCase()]; if (!a) fail('No such user');
+    const old = a.username, oldKey = old.toLowerCase();
+    if (action === 'rename') {
+      const n = (value || '').trim();
+      if (!/^[A-Za-z0-9_.-]{2,32}$/.test(n)) fail('Username: 2–32 letters, numbers, dot, dash or underscore');
+      if (db.accounts[n.toLowerCase()] && n.toLowerCase() !== oldKey) fail('That username is taken');
+      delete db.accounts[oldKey]; a.username = n; db.accounts[n.toLowerCase()] = a;
+      db.items.forEach(i => { if (i.owner === old) i.owner = n; });
+      db.looks.forEach(i => { if (i.owner === old) i.owner = n; });
+      for (const [k, v] of Object.entries(db.sessions)) if (v === oldKey) db.sessions[k] = n.toLowerCase();
+    } else if (action === 'suspend' || action === 'unsuspend') {
+      if (a === me) fail('You cannot suspend yourself');
+      a.suspended = action === 'suspend';
+      if (a.suspended) for (const [k, v] of Object.entries(db.sessions)) if (v === oldKey) delete db.sessions[k];
+    } else if (action === 'signout') {
+      for (const [k, v] of Object.entries(db.sessions)) if (v === oldKey && k !== t) delete db.sessions[k];
+    } else if (action === 'clear_closet') db.items = db.items.filter(i => i.owner !== old);
+    else if (action === 'clear_looks') db.looks = db.looks.filter(i => i.owner !== old);
+    else fail('Unknown action');
+    save(db);
+  },
+  async moveItem(t, id, to, copy) {
+    const db = load(); admin(auth(db, t));
+    const o = db.accounts[(to || '').toLowerCase()]; if (!o) fail('No such user');
+    const it = db.items.find(i => i.id === id); if (!it) fail('Item not found');
+    if (copy) db.items.push({ ...it, id: crypto.randomUUID(), owner: o.username, created_at: new Date().toISOString() });
+    else it.owner = o.username;
+    save(db);
+  },
+  async activity(t) { const db = load(); admin(auth(db, t)); return []; },
+  async exportAll(t) {
+    const db = load(); admin(auth(db, t));
+    return { app: "Angela's Closet", exported_at: new Date().toISOString(),
+      accounts: Object.values(db.accounts).map(({ username, role, suspended, created_at }) => ({ username, role, suspended: !!suspended, created_at })),
+      items: db.items, looks: db.looks, settings: db.settings || {} };
+  },
 };
 
 // ── public API (token handled here) ────────────────────────
@@ -196,4 +249,10 @@ export const api = {
   createUser: (u, p, r) => B.createUser(T(), u, p, r),
   updateUser: (u, p, r) => B.updateUser(T(), u, p, r),
   deleteUser: u => B.deleteUser(T(), u),
+  settings: () => B.settings(T()),
+  setSetting: (k, v) => B.setSetting(T(), k, v),
+  adminUser: (u, action, value) => B.adminUser(T(), u, action, value),
+  moveItem: (id, to, copy) => B.moveItem(T(), id, to, copy),
+  activity: n => B.activity(T(), n),
+  exportAll: () => B.exportAll(T()),
 };
