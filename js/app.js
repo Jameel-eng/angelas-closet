@@ -192,7 +192,6 @@ function renderStylist(v) {
         <p class="muted">To style complete outfits, add ${missing.join(', ').replace(/, ([^,]*)$/, ' and $1')}.</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
           <button class="btn btn-primary" data-act="add">Add a piece</button>
-          ${S.items.length === 0 ? '<button class="btn btn-ghost" data-act="sample">Try a sample wardrobe</button>' : ''}
         </div>
       </div>` : `
       <div class="controls">
@@ -203,7 +202,6 @@ function renderStylist(v) {
       <div id="results"></div>`}`;
   bindBanner(v);
   $$('[data-act=add]', v).forEach(b => b.onclick = () => editItem());
-  const sb = $('[data-act=sample]', v); if (sb) sb.onclick = addSample;
   $$('[data-occ]', v).forEach(b => b.onclick = () => { S.filters.occasion = b.dataset.occ; style(); renderStylist(v); });
   $$('[data-wea]', v).forEach(b => b.onclick = () => { S.filters.weather = b.dataset.wea; style(); renderStylist(v); });
   const ca = $('[data-act=clear-anchor]', v); if (ca) ca.onclick = () => { S.anchor = null; style(); renderStylist(v); };
@@ -321,7 +319,6 @@ function renderCloset(v) {
     </div>
     <div class="closet-tools">
       <div class="seg">${[['all', 'All'], ...CATEGORIES.map(c => [c.key, c.label])].map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}">${l}<span class="n">${counts[k]}</span></button>`).join('')}</div>
-      ${S.items.length === 0 ? '<button class="btn btn-ghost btn-sm" data-act="sample">✦ Load a sample wardrobe</button>' : ''}
     </div>
     ${groups.map(([label, items]) => `
       ${label ? `<div class="section-label"><span class="eyebrow">${label}</span></div>` : ''}
@@ -331,7 +328,6 @@ function renderCloset(v) {
   $$('[data-act=add]', v).forEach(b => b.onclick = () => editItem(null, S.tab === 'all' ? null : S.tab));
   $$('[data-tab]', v).forEach(b => b.onclick = () => { S.tab = b.dataset.tab; renderCloset(v); });
   $$('[data-item]', v).forEach(c => c.onclick = () => showItem(S.items.find(i => i.id === c.dataset.item)));
-  const sb = $('[data-act=sample]', v); if (sb) sb.onclick = addSample;
   const eb = $('[data-act=empty]', v); if (eb) eb.onclick = () => emptyCloset(S.owner || S.user.username);
 }
 async function emptyCloset(owner) {
@@ -547,27 +543,6 @@ function editItem(existing, cat) {
     } catch { b.disabled = false; b.textContent = existing ? 'Save changes' : 'Add to closet'; }
   };
   paint();
-}
-
-// ── sample wardrobe ────────────────────────────────────────
-async function addSample() {
-  const sample = [
-    ['tshirt', 'white'], ['tshirt', 'black'], ['shirt', 'skyblue'], ['polo', 'navy'], ['shirt', 'burgundy', 'checks', 'navy'], ['tshirt', 'cream', 'stripes', 'navy'],
-    ['sweater', 'camel'], ['hoodie', 'grey'], ['sweater', 'forest'], ['denimjacket', 'denim'], ['blazer', 'navy'], ['bomber', 'olive'], ['coat', 'charcoal'],
-    ['cap', 'navy'], ['beanie', 'burgundy'],
-    ['jeans', 'darkdenim'], ['jeans', 'lightdenim'], ['chinos', 'khaki'], ['trousers', 'grey'], ['joggers', 'black'], ['shorts', 'beige'],
-    ['crewsocks', 'white'], ['dresssocks', 'navy'],
-    ['sneakers', 'white'], ['chelsea', 'brown'], ['dressshoes', 'black'], ['loafers', 'brown'], ['sandals', 'camel'], ['runners', 'grey'],
-  ];
-  const btns = $$('[data-act=sample]'); btns.forEach(b => { b.disabled = true; b.innerHTML = '<span class="spinner"></span>'; });
-  try {
-    for (const [type, c, pattern = 'solid', color2 = null] of sample) {
-      const rec = await guard(() => api.saveItem(S.owner, { type, color: c, pattern, color2, photo: null, name: `${color(c).label} ${typeOf(type).label.toLowerCase()}`, formality: null }));
-      S.items.unshift(rec);
-    }
-    toast('Sample wardrobe added — now hit “Style me” ✦');
-  } catch {}
-  renderView();
 }
 
 // ── saved looks ────────────────────────────────────────────
