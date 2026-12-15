@@ -3,6 +3,7 @@ import { TYPES, CATEGORIES, COLORS, PATTERNS, color, typeOf, garmentSVG, nearest
 import { generate, bestPartners, whatsMissing } from './engine.js';
 import { renderAdmin as adminView } from './admin.js';
 import * as FaceID from './faceid.js';
+import { renderDaily, FLAME } from './daily.js';
 
 // ── tiny helpers ───────────────────────────────────────────
 const $ = (s, el = document) => el.querySelector(s);
@@ -70,19 +71,6 @@ function announcementBar() {
   if (!a || !a.text || localStorage.getItem(annKey(a.text))) return '';
   return `<div class="announce glass"><span class="announce-ic">${I.spark}</span><p>${esc(a.text)}</p><button class="btn-icon" data-act="ann-x" title="Dismiss">${I.x}</button></div>`;
 }
-
-// ── boot ───────────────────────────────────────────────────
-(async function boot() {
-  if (FaceID.deviceUser()) {
-    if (api.hasSession()) await api.logout();
-    return renderLogin();
-  }
-  if (api.hasSession()) {
-    try { S.user = await api.me(); await loadCloset(); return renderShell(); }
-    catch { await api.logout(); }
-  }
-  renderLogin();
-})();
 
 // ── login ──────────────────────────────────────────────────
 // Face ID helpers
@@ -158,7 +146,7 @@ function renderLogin() {
 
 // ── shell ──────────────────────────────────────────────────
 function navItems() {
-  const n = [['stylist', 'Stylist', I.spark], ['closet', 'Closet', I.hanger], ['saved', 'Saved', I.heart]];
+  const n = [['stylist', 'Stylist', I.spark], ['closet', 'Closet', I.hanger], ['daily', 'Daily', FLAME], ['saved', 'Saved', I.heart]];
   if (isAdmin()) n.push(['admin', 'Admin', I.shield]);
   return n;
 }
@@ -192,7 +180,7 @@ function go(view) {
 function renderView() {
   const v = $('#view'); if (!v) return;
   v.style.animation = 'none'; void v.offsetWidth; v.style.animation = '';
-  ({ stylist: renderStylist, closet: renderCloset, saved: renderSaved, admin: renderAdmin })[S.view]?.(v);
+  ({ stylist: renderStylist, closet: renderCloset, daily: dv => renderDaily(dv, { S, api, esc, toast, guard, modal, confirmBox, banner, bindBanner, $, $$, I }), saved: renderSaved, admin: renderAdmin })[S.view]?.(v);
 }
 function banner() {
   if (!viewingOther()) return '';
@@ -613,3 +601,16 @@ const ctx = {
   async openCloset(u) { S.owner = u.toLowerCase() === S.user.username.toLowerCase() ? null : u; S.results = []; S.anchor = null; S.tab = 'all'; await loadCloset(); go('closet'); },
   async refreshMe() { S.user = await api.me(); },
 };
+
+// ── boot ───────────────────────────────────────────────────
+(async function boot() {
+  if (FaceID.deviceUser()) {
+    if (api.hasSession()) await api.logout();
+    return renderLogin();
+  }
+  if (api.hasSession()) {
+    try { S.user = await api.me(); await loadCloset(); return renderShell(); }
+    catch { await api.logout(); }
+  }
+  renderLogin();
+})();
