@@ -3,8 +3,8 @@
 //  On iPhone this is Face ID, on Mac Touch ID, on Android face or
 //  fingerprint unlock, on Windows Windows Hello.
 // ─────────────────────────────────────────────────────────────
-import { CONFIG } from './config.js';
-import { isCloud } from './store.js';
+import { CONFIG } from './config.js?v=20261215171949';
+import { isCloud } from './store.js?v=20261215171949';
 
 const DEVICE_KEY = 'atelier.faceid.user';
 const $ = (s, el = document) => el.querySelector(s);

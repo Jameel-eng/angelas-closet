@@ -1,9 +1,9 @@
-import { api, isCloud } from './store.js';
-import { TYPES, CATEGORIES, COLORS, PATTERNS, color, typeOf, garmentSVG, nearestColor } from './catalog.js';
-import { generate, bestPartners, whatsMissing } from './engine.js';
-import { renderAdmin as adminView } from './admin.js';
-import * as FaceID from './faceid.js';
-import { renderDaily, FLAME } from './daily.js';
+import { api, isCloud } from './store.js?v=20261215171949';
+import { TYPES, CATEGORIES, COLORS, PATTERNS, color, typeOf, garmentSVG, nearestColor } from './catalog.js?v=20261215171949';
+import { generate, bestPartners, whatsMissing } from './engine.js?v=20261215171949';
+import { renderAdmin as adminView } from './admin.js?v=20261215171949';
+import * as FaceID from './faceid.js?v=20261215171949';
+import { renderDaily, FLAME } from './daily.js?v=20261215171949';
 
 // ── tiny helpers ───────────────────────────────────────────
 const $ = (s, el = document) => el.querySelector(s);
@@ -601,6 +601,19 @@ const ctx = {
   async openCloset(u) { S.owner = u.toLowerCase() === S.user.username.toLowerCase() ? null : u; S.results = []; S.anchor = null; S.tab = 'all'; await loadCloset(); go('closet'); },
   async refreshMe() { S.user = await api.me(); },
 };
+
+// ── auto-update: reload when a newer version is published ──
+const BUILD = '20261215171949';
+async function checkUpdate() {
+  try {
+    const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
+    if (!v || v === BUILD || sessionStorage.getItem('atelier.upd') === v) return;
+    sessionStorage.setItem('atelier.upd', v);
+    location.replace(location.pathname + '?v=' + v);
+  } catch {}
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 
 // ── boot ───────────────────────────────────────────────────
 (async function boot() {
