@@ -1,8 +1,8 @@
-import { api, isCloud } from './store.js?v=20261215184510';
-import { TYPES, CATEGORIES, COLORS, PATTERNS, color, typeOf, garmentSVG, nearestColor } from './catalog.js?v=20261215184510';
-import { generate, bestPartners, whatsMissing } from './engine.js?v=20261215184510';
-import { renderAdmin as adminView } from './admin.js?v=20261215184510';
-import { renderDaily, FLAME } from './daily.js?v=20261215184510';
+import { api, isCloud } from './store.js?v=20261215185638';
+import { TYPES, CATEGORIES, COLORS, PATTERNS, color, typeOf, garmentSVG, nearestColor } from './catalog.js?v=20261215185638';
+import { generate, bestPartners, whatsMissing } from './engine.js?v=20261215185638';
+import { renderAdmin as adminView } from './admin.js?v=20261215185638';
+import { renderDaily, FLAME } from './daily.js?v=20261215185638';
 
 // ── tiny helpers ───────────────────────────────────────────
 const $ = (s, el = document) => el.querySelector(s);
@@ -125,19 +125,18 @@ function renderLogin() {
 // ── shell ──────────────────────────────────────────────────
 function navItems() {
   const n = [['stylist', 'Stylist', I.spark], ['closet', 'Closet', I.hanger], ['daily', 'Daily', FLAME], ['saved', 'Saved', I.heart]];
-  if (isAdmin()) n.push(['admin', 'Admin', I.shield]);
   return n;
 }
 function renderShell() {
   const nav = navItems().map(([k, l, ic]) => `<button data-nav="${k}" class="${S.view === k ? 'on' : ''}">${ic}<span>${l}</span></button>`).join('');
   app.innerHTML = `
   <header class="topbar">
-    <div class="brand"><span class="brand-mark">${LOGO}</span>Angela's Closet</div>
+    <div class="brand" id="brand"><span class="brand-mark">${LOGO}</span>Angela's Closet</div>
     <nav class="nav">${nav}</nav>
     ${isAdmin() && S.settings.maintenance?.on ? '<span class="maint-pill" title="Only admins can sign in right now">Maintenance on</span>' : ''}
     <div class="user-chip">
       <span class="avatar">${esc(S.user.username[0].toUpperCase())}</span>
-      <span class="who">${esc(S.user.username)}${isAdmin() ? '<span class="role">Admin</span>' : ''}</span>
+      <span class="who">${esc(S.user.username)}</span>
       <button id="logout" title="Sign out">${I.out}</button>
     </div>
   </header>
@@ -146,6 +145,12 @@ function renderShell() {
   <nav class="tabbar">${nav}</nav>`;
   const ax = $('[data-act=ann-x]'); if (ax) ax.onclick = () => { localStorage.setItem(annKey(S.settings.announcement.text), '1'); $('#annBox').innerHTML = ''; };
   $$('[data-nav]').forEach(b => b.onclick = () => go(b.dataset.nav));
+  // secret: tap the logo 5 times quickly to open the admin panel
+  let taps = 0, tapTimer;
+  $('#brand').onclick = () => {
+    taps++; clearTimeout(tapTimer); tapTimer = setTimeout(() => taps = 0, 1500);
+    if (taps >= 5 && isAdmin()) { taps = 0; go('admin'); }
+  };
   $('#logout').onclick = async () => { await api.logout(); S.user = null; S.owner = null; renderLogin(); };
   renderView();
 }
@@ -582,7 +587,7 @@ const ctx = {
 };
 
 // ── auto-update: reload when a newer version is published ──
-const BUILD = '20261215184510';
+const BUILD = '20261215185638';
 async function checkUpdate() {
   try {
     const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();

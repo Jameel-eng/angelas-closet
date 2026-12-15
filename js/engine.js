@@ -8,7 +8,7 @@
 //  3) Looks are picked with weighted randomness among the very best,
 //     skipping recently shown looks, so results stay fresh.
 // ─────────────────────────────────────────────────────────────
-import { COLORS, color, typeOf, formalityOf, hueDist } from './catalog.js?v=20261215184510';
+import { COLORS, color, typeOf, formalityOf, hueDist } from './catalog.js?v=20261215185638';
 
 const CLASSIC = [
   ['navy', 'khaki'], ['navy', 'beige'], ['navy', 'camel'], ['navy', 'white'], ['navy', 'grey'], ['navy', 'lightgrey'], ['navy', 'cream'],

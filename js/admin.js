@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 //  Admin control room: members, activity, settings, backup.
 // ─────────────────────────────────────────────────────────────
-import { isDaily, streaks, dayKey, FLAME } from './daily.js?v=20261215184510';
+import { isDaily, streaks, dayKey, FLAME } from './daily.js?v=20261215185638';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 

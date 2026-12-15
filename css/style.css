@@ -486,3 +486,4 @@ textarea.input { font-family: inherit; height: auto; padding: 14px 18px; resize:
 .remember input:checked + .tick { background: var(--grad); border-color: transparent; }
 .remember input:checked + .tick::after { content: ''; width: 6px; height: 11px; border: solid #1a1020; border-width: 0 2.2px 2.2px 0; transform: translateY(-1px) rotate(45deg); }
 .remember input:focus-visible + .tick { outline: 2px solid var(--rose); outline-offset: 2px; }
+#brand { user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; cursor: default; }
