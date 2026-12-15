@@ -3,7 +3,7 @@
 //   • cloud  – Supabase Postgres via secure RPC functions (shared)
 //   • local  – this browser's storage (demo / offline)
 // ─────────────────────────────────────────────────────────────
-import { CONFIG } from './config.js?v=20261215172346';
+import { CONFIG } from './config.js?v=20261215172818';
 
 const TOKEN_KEY = 'atelier.token';
 export const isCloud = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_KEY);

@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 //  Admin control room: members, activity, settings, backup.
 // ─────────────────────────────────────────────────────────────
+import { isDaily, streaks, dayKey, FLAME } from './daily.js?v=20261215172818';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
@@ -23,6 +24,7 @@ const ICON = {
   members: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.4 3.5 5.2"/></svg>',
   activity: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
   settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
+  daily: FLAME,
   backup: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>',
 };
 
@@ -34,7 +36,7 @@ export async function renderAdmin(v, ctx) {
     <div class="glass empty"><span class="spinner" style="border-color:rgba(255,255,255,.2);border-top-color:#fff"></span></div>`;
   try { users = await guard(() => api.listUsers()); } catch { return; }
   const n = k => users.reduce((a, u) => a + Number(u[k] || 0), 0);
-  const tabs = [['members', 'Members'], ['activity', 'Activity'], ['settings', 'Settings'], ['backup', 'Backup']];
+  const tabs = [['members', 'Members'], ['daily', 'Daily looks'], ['activity', 'Activity'], ['settings', 'Settings'], ['backup', 'Backup']];
   v.innerHTML = `
     <div class="page-head">
       <div><p class="eyebrow">Control room</p><h1 class="display">Admin <em>panel</em></h1></div>
@@ -51,7 +53,45 @@ export async function renderAdmin(v, ctx) {
     <div id="atab"></div>`;
   $$('[data-atab]', v).forEach(b => b.onclick = () => { S.adminTab = b.dataset.atab; renderAdmin(v, ctx); });
   const box = $('#atab', v);
-  ({ members: tabMembers, activity: tabActivity, settings: tabSettings, backup: tabBackup })[S.adminTab](box, ctx, () => renderAdmin(v, ctx));
+  ({ members: tabMembers, daily: tabDaily, activity: tabActivity, settings: tabSettings, backup: tabBackup })[S.adminTab](box, ctx, () => renderAdmin(v, ctx));
+}
+
+// ── daily looks: everyone's outfit diary at a glance ──────
+async function tabDaily(box, ctx) {
+  const { api, esc, guard, modal } = ctx;
+  box.innerHTML = `<div class="glass empty"><span class="spinner" style="border-color:rgba(255,255,255,.2);border-top-color:#fff"></span></div>`;
+  let rows;
+  try {
+    rows = await guard(() => Promise.all(users.map(async u => {
+      const m = new Map();
+      for (const l of await api.listLooks(u.username)) if (isDaily(l) && l.date && (!m.has(l.date) || m.get(l.date).created_at < l.created_at)) m.set(l.date, l);
+      return { u, m, ...streaks(new Set(m.keys())) };
+    })));
+  } catch { return; }
+  rows.sort((a, b) => b.doneToday - a.doneToday || b.cur - a.cur || b.m.size - a.m.size);
+  const today = dayKey();
+  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return dayKey(d); });
+  const posted = rows.filter(r => r.doneToday).length;
+  box.innerHTML = `
+    <p class="muted" style="margin:0 2px 16px">${posted} of ${rows.length} posted today's outfit.</p>
+    <div class="dl-list">${rows.map((r, i) => `
+      <div class="glass dl-row">
+        <div class="dl-head">
+          <span class="avatar">${esc(r.u.username[0].toUpperCase())}</span>
+          <div class="name"><b>${esc(r.u.username)}</b><small>${r.m.size} day${r.m.size == 1 ? '' : 's'} logged · best ${r.best}</small></div>
+          <span class="dl-streak ${r.cur ? 'lit' : ''}">${FLAME}<b>${r.cur}</b></span>
+          <button class="btn btn-ghost btn-sm" data-diary="${esc(r.u.username)}">Open diary</button>
+        </div>
+        <div class="dl-week">${days.map(d => { const l = r.m.get(d); const lbl = new Date(d + 'T12:00').toLocaleDateString(undefined, { weekday: 'short' });
+          return l ? `<button class="dl-day" data-row="${i}" data-day="${d}"><img src="${l.photo}" alt="" loading="lazy"><span>${d === today ? 'Today' : lbl}</span></button>`
+                   : `<div class="dl-day none"><span>${d === today ? 'Today' : lbl}</span></div>`; }).join('')}</div>
+      </div>`).join('')}</div>`;
+  $$('[data-diary]', box).forEach(b => b.onclick = () => ctx.openDaily(b.dataset.diary));
+  $$('[data-day]', box).forEach(b => b.onclick = () => {
+    const r = rows[+b.dataset.row], l = r.m.get(b.dataset.day);
+    const date = new Date(l.date + 'T12:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    modal(`<img class="diary-big" src="${l.photo}" alt=""><h2 style="margin-top:14px">${esc(r.u.username)}</h2><p class="muted">${date}</p>`, 'diary-modal');
+  });
 }
 
 // ── members ────────────────────────────────────────────────

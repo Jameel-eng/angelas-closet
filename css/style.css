@@ -516,3 +516,21 @@ textarea.input { font-family: inherit; height: auto; padding: 14px 18px; resize:
 .user-chip button[hidden] { display: none; }
 #faceOn { color: var(--gold); }
 #faceOn .fid { width: 18px; height: 18px; }
+/* admin: daily looks */
+.dl-list { display: flex; flex-direction: column; gap: 14px; padding-bottom: 40px; }
+.dl-row { padding: 16px; }
+.dl-head { display: flex; align-items: center; gap: 12px; }
+.dl-head .name { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.dl-head .name small { color: var(--faint); font-size: 12px; margin-top: 2px; }
+.dl-streak { display: flex; align-items: center; gap: 4px; color: var(--faint); font-size: 18px; }
+.dl-streak svg { width: 22px; height: 22px; }
+.dl-streak.lit { color: #ffab5e; }
+.dl-streak.lit b { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.dl-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-top: 14px; }
+.dl-day { position: relative; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+.dl-day img { width: 100%; height: 100%; object-fit: cover; }
+.dl-day span { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; font-weight: 700; padding: 10px 0 5px; text-align: center; background: linear-gradient(transparent, rgba(0,0,0,.65)); }
+.dl-day.none { border-style: dashed; background: rgba(255,255,255,.02); }
+.dl-day.none span { background: none; color: var(--faint); }
+@media (max-width: 760px) { .dl-week { gap: 4px; } .dl-day { border-radius: 8px; } .dl-head .btn { padding: 6px 10px; } }
+.admin-tabs svg { flex-shrink: 0; }
