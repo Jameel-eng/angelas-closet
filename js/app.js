@@ -1,9 +1,8 @@
-import { api, isCloud } from './store.js?v=20261215172818';
-import { TYPES, CATEGORIES, COLORS, PATTERNS, color, typeOf, garmentSVG, nearestColor } from './catalog.js?v=20261215172818';
-import { generate, bestPartners, whatsMissing } from './engine.js?v=20261215172818';
-import { renderAdmin as adminView } from './admin.js?v=20261215172818';
-import * as FaceID from './faceid.js?v=20261215172818';
-import { renderDaily, FLAME } from './daily.js?v=20261215172818';
+import { api, isCloud } from './store.js?v=20261215184510';
+import { TYPES, CATEGORIES, COLORS, PATTERNS, color, typeOf, garmentSVG, nearestColor } from './catalog.js?v=20261215184510';
+import { generate, bestPartners, whatsMissing } from './engine.js?v=20261215184510';
+import { renderAdmin as adminView } from './admin.js?v=20261215184510';
+import { renderDaily, FLAME } from './daily.js?v=20261215184510';
 
 // ── tiny helpers ───────────────────────────────────────────
 const $ = (s, el = document) => el.querySelector(s);
@@ -73,33 +72,13 @@ function announcementBar() {
 }
 
 // ── login ──────────────────────────────────────────────────
-// Face ID helpers
-const faceCtx = {
-  esc,
-  async enter(r) { api.adopt(r.token); await enter({ username: r.username, role: r.role }); },
-  usePassword() { S.usePassword = true; renderLogin(); },
-  back() { renderLogin(); },
-};
 async function enter(user, welcome) {
   S.user = user; S.owner = null; S.view = 'stylist'; S.results = []; S.anchor = null;
   await loadCloset();
   renderShell();
   if (welcome) toast(welcome);
 }
-function lockNow() {
-  api.logout(); S.user = null; S.owner = null; S.usePassword = false;
-  document.querySelectorAll('.overlay').forEach(o => o.remove());
-  renderLogin();
-}
-let hiddenAt = 0;
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { hiddenAt = Date.now(); return; }
-  if (hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000 && S.user && FaceID.deviceUser() && !document.querySelector('.lock')) lockNow();
-});
-
 function renderLogin() {
-  if (FaceID.deviceUser() && !S.usePassword) { app.innerHTML = ''; return FaceID.showLock(faceCtx); }
-  S.usePassword = false;
   const demo = [
     { type: 'blazer', color: 'navy' }, { type: 'sneakers', color: 'white' }, { type: 'sweater', color: 'camel' },
   ];
@@ -120,6 +99,7 @@ function renderLogin() {
         <div class="field"><label for="u">Username</label><input class="input" id="u" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false"></div>
         <div class="field"><label for="p">Password</label>
           <div class="pw-wrap"><input class="input" id="p" name="password" type="password" autocomplete="current-password" required><button type="button" id="pwToggle">Show</button></div></div>
+        <label class="remember"><input type="checkbox" id="rem" checked><span class="tick"></span>Remember me for 30 days</label>
         <div class="form-error" id="loginErr"></div>
         <button class="btn btn-primary" type="submit">Open the closet</button>
       </form>
@@ -132,10 +112,8 @@ function renderLogin() {
     const btn = e.target.querySelector('button[type=submit]');
     btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>';
     try {
-      const r = await api.login($('#u').value, $('#p').value);
-      if (r.setup) { btn.disabled = false; btn.textContent = 'Open the closet'; return FaceID.showSetup(r, faceCtx); }
+      const r = await api.login($('#u').value, $('#p').value, $('#rem').checked);
       await enter(r, `Welcome, ${r.username} ✦`);
-      FaceID.offer({ modal, toast, token: api.token, username: r.username });
     } catch (err) {
       $('#loginErr').textContent = err.message;
       $('.login-card').classList.remove('shake'); void $('.login-card').offsetWidth; $('.login-card').classList.add('shake');
@@ -160,8 +138,7 @@ function renderShell() {
     <div class="user-chip">
       <span class="avatar">${esc(S.user.username[0].toUpperCase())}</span>
       <span class="who">${esc(S.user.username)}${isAdmin() ? '<span class="role">Admin</span>' : ''}</span>
-      <button id="faceOn" title="Turn on ${FaceID.bioName()}" hidden>${FaceID.GLYPH}</button>
-      <button id="logout" title="${FaceID.deviceUser() ? 'Lock' : 'Sign out'}">${I.out}</button>
+      <button id="logout" title="Sign out">${I.out}</button>
     </div>
   </header>
   <div id="annBox">${announcementBar()}</div>
@@ -169,10 +146,7 @@ function renderShell() {
   <nav class="tabbar">${nav}</nav>`;
   const ax = $('[data-act=ann-x]'); if (ax) ax.onclick = () => { localStorage.setItem(annKey(S.settings.announcement.text), '1'); $('#annBox').innerHTML = ''; };
   $$('[data-nav]').forEach(b => b.onclick = () => go(b.dataset.nav));
-  const fo = $('#faceOn');
-  if (!FaceID.deviceUser()) FaceID.supported().then(ok => { if (ok && fo) fo.hidden = false; });
-  fo.onclick = () => FaceID.offer({ modal, toast, token: api.token, username: S.user.username, done: renderShell }, true);
-  $('#logout').onclick = async () => { if (FaceID.deviceUser()) return lockNow(); await api.logout(); S.user = null; S.owner = null; renderLogin(); };
+  $('#logout').onclick = async () => { await api.logout(); S.user = null; S.owner = null; renderLogin(); };
   renderView();
 }
 function go(view) {
@@ -608,7 +582,7 @@ const ctx = {
 };
 
 // ── auto-update: reload when a newer version is published ──
-const BUILD = '20261215172818';
+const BUILD = '20261215184510';
 async function checkUpdate() {
   try {
     const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
@@ -622,10 +596,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 
 // ── boot ───────────────────────────────────────────────────
 (async function boot() {
-  if (FaceID.deviceUser()) {
-    if (api.hasSession()) await api.logout();
-    return renderLogin();
-  }
   if (api.hasSession()) {
     try { S.user = await api.me(); await loadCloset(); return renderShell(); }
     catch { await api.logout(); }

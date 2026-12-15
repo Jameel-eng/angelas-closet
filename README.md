@@ -15,7 +15,7 @@ Looks are picked at random from the top results, and recently shown looks are sk
 
 - Nobody can sign up. Only an admin can create accounts, in **Admin → Create an account**.
 - Each member sees only their own closet.
-- **Face ID unlock.** A new member's account stays *waiting for Face ID* until their first sign-in: they enter the username and password once, then must set up Face ID (Touch ID on Mac, face or fingerprint unlock on Android, Windows Hello on PCs). After that the app opens on an iPhone-style lock screen and unlocks with their face, with nothing to type. It locks again when reopened or after 5 minutes in the background. This uses passkeys (WebAuthn): the face never leaves the phone, and every unlock is checked by the `passkey` Edge Function. Admins can reset a member's Face ID; admins themselves can turn it on optionally.
+- **Remember me.** Tick *Remember me for 30 days* when signing in and the app opens straight into your closet every time, with nothing to type. After 30 days it asks for the username and password again. Without it, you stay signed in only until the app is closed.
 - The **Admin** control room has four tabs:
   - **Members:** create accounts (with a password generator and copyable login details), search, see who is online, last sign-in and how many devices are signed in. For each member: open closet, rename, new password, make admin or member, suspend or restore access, sign out everywhere, clear saved looks, empty closet, delete account.
   - **Activity:** a log of sign-ins (including wrong passwords and blocked attempts), account changes, closet changes and setting changes, with filters.
@@ -28,7 +28,7 @@ Looks are picked at random from the top results, and recently shown looks are sk
 The live app is connected to a Supabase database, so accounts, closets and photos are saved online and work on every device. To connect a different database:
 
 1. Create a free project at <https://supabase.com>.
-2. Open **SQL Editor**, paste all of [`supabase/setup.sql`](supabase/setup.sql) and click **Run**, then do the same with [`supabase/002_admin.sql`](supabase/002_admin.sql) and [`supabase/003_faceid.sql`](supabase/003_faceid.sql). Then create an Edge Function named `passkey` from [`supabase/functions/passkey/index.ts`](supabase/functions/passkey/index.ts) and add your site address to `ORIGINS` in it. This creates the tables, the security rules, the admin tools and the admin account.
+2. Open **SQL Editor**, paste all of [`supabase/setup.sql`](supabase/setup.sql) and click **Run**, then do the same with [`supabase/002_admin.sql`](supabase/002_admin.sql), [`supabase/003_faceid.sql`](supabase/003_faceid.sql) and [`supabase/004_remove_faceid.sql`](supabase/004_remove_faceid.sql), in that order. This creates the tables, the security rules, the admin tools and the admin account.
 3. Open **Project Settings → API** and copy the **Project URL** and the **anon / publishable key**.
 4. Put both values in [`js/config.js`](js/config.js) and push the change. GitHub Pages updates on its own.
 

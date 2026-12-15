@@ -3,7 +3,7 @@
 //   • cloud  – Supabase Postgres via secure RPC functions (shared)
 //   • local  – this browser's storage (demo / offline)
 // ─────────────────────────────────────────────────────────────
-import { CONFIG } from './config.js?v=20261215172818';
+import { CONFIG } from './config.js?v=20261215184510';
 
 const TOKEN_KEY = 'atelier.token';
 export const isCloud = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_KEY);
@@ -46,7 +46,6 @@ const cloud = {
   moveItem: (t, id, to, copy) => rpc('app_move_item', { p_token: t, p_id: id, p_to: to, p_copy: !!copy }),
   activity: (t, n) => rpc('app_activity', { p_token: t, p_limit: n || 300 }),
   exportAll: t => rpc('app_export', { p_token: t }),
-  resetFaceId: (t, u) => rpc('app_reset_faceid', { p_token: t, p_username: u }),
 };
 
 // ── local ──────────────────────────────────────────────────
@@ -228,21 +227,30 @@ const local = {
 
 // ── public API (token handled here) ────────────────────────
 const B = isCloud ? cloud : local;
-let token = localStorage.getItem(TOKEN_KEY);
+// "Remember me": token kept 30 days in localStorage; otherwise only until the app is closed.
+const UNTIL_KEY = 'atelier.until';
+const DAYS30 = 30 * 24 * 60 * 60 * 1000;
+['atelier.faceid.user'].concat(Object.keys(localStorage).filter(k => k.startsWith('atelier.faceid.'))).forEach(k => localStorage.removeItem(k));
+let token = null;
+if (localStorage.getItem(TOKEN_KEY) && Number(localStorage.getItem(UNTIL_KEY)) > Date.now()) token = localStorage.getItem(TOKEN_KEY);
+else { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(UNTIL_KEY); token = sessionStorage.getItem(TOKEN_KEY); }
+function keep(t, remember) {
+  localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(UNTIL_KEY); sessionStorage.removeItem(TOKEN_KEY);
+  if (!t) return;
+  if (remember) { localStorage.setItem(TOKEN_KEY, t); localStorage.setItem(UNTIL_KEY, String(Date.now() + DAYS30)); }
+  else sessionStorage.setItem(TOKEN_KEY, t);
+}
 const T = () => token;
 
 export const api = {
   hasSession: () => !!token,
-  async login(u, p) {
+  async login(u, p, remember) {
     const r = await B.login(u, p);
-    if (r.setup) return { username: r.username, role: r.role, setup: true, token: r.token };
-    token = r.token; localStorage.setItem(TOKEN_KEY, token);
+    token = r.token; keep(token, remember);
     return { username: r.username, role: r.role };
   },
-  adopt(t) { token = t; localStorage.setItem(TOKEN_KEY, t); },
-  token: () => token,
   me: () => B.me(T()),
-  async logout() { try { await B.logout(T()); } catch {} token = null; localStorage.removeItem(TOKEN_KEY); },
+  async logout() { try { await B.logout(T()); } catch {} token = null; keep(null); },
   listItems: owner => B.listItems(T(), owner),
   saveItem: (owner, item) => B.saveItem(T(), owner, item),
   deleteItem: id => B.deleteItem(T(), id),
@@ -259,5 +267,4 @@ export const api = {
   moveItem: (id, to, copy) => B.moveItem(T(), id, to, copy),
   activity: n => B.activity(T(), n),
   exportAll: () => B.exportAll(T()),
-  resetFaceId: u => (B.resetFaceId ? B.resetFaceId(T(), u) : Promise.resolve()),
 };

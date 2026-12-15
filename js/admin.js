@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────
 //  Admin control room: members, activity, settings, backup.
 // ─────────────────────────────────────────────────────────────
-import { isDaily, streaks, dayKey, FLAME } from './daily.js?v=20261215172818';
+import { isDaily, streaks, dayKey, FLAME } from './daily.js?v=20261215184510';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
@@ -109,8 +109,8 @@ function tabMembers(box, ctx, refresh) {
           ${u.role === 'admin' ? '<span class="badge">Admin</span>' : ''}
           ${isMe ? '<span class="badge you">You</span>' : ''}
           ${u.suspended ? '<span class="badge danger">Suspended</span>' : ''}
-          ${ctx.isCloud && u.role !== 'admin' && !Number(u.passkeys) ? '<span class="badge wait">Waiting for Face ID</span>' : ''}</b>
-          <small>${u.items} pieces · ${u.looks} looks · ${online(u) ? '<span class="ok">online now</span>' : 'active ' + ago(u.last_seen)} · ${u.sessions ?? 0} device${u.sessions == 1 ? '' : 's'} signed in${Number(u.passkeys) ? ` · Face ID on ${u.passkeys} device${u.passkeys == 1 ? '' : 's'}` : ''}</small></div>
+</b>
+          <small>${u.items} pieces · ${u.looks} looks · ${online(u) ? '<span class="ok">online now</span>' : 'active ' + ago(u.last_seen)} · ${u.sessions ?? 0} device${u.sessions == 1 ? '' : 's'} signed in</small></div>
         <div class="acts">
           <button class="btn btn-ghost btn-sm" data-open="${esc(u.username)}">Open closet</button>
           <button class="btn btn-danger btn-sm" data-empty="${esc(u.username)}" ${Number(u.items) + Number(u.looks) ? '' : 'disabled'} title="Delete every piece and saved look">Empty closet</button>
@@ -122,7 +122,7 @@ function tabMembers(box, ctx, refresh) {
     <div class="admin-cols">
       <div class="glass panel">
         <h3>Create an account</h3>
-        <p class="muted" style="font-size:14px;line-height:1.6;margin:-8px 0 18px">Nobody can sign up on their own — every account is created here. ${ctx.isCloud ? 'A new member signs in once with these details and must set up Face ID; only then is the account active.' : ''}</p>
+        <p class="muted" style="font-size:14px;line-height:1.6;margin:-8px 0 18px">Nobody can sign up on their own — every account is created here.</p>
         <form id="newUser">
           <div class="field"><label>Username</label><input class="input" name="u" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. sara"></div>
           <div class="field"><label>Password</label><div class="pw-wrap"><input class="input" name="p" required autocomplete="off" minlength="4"><button type="button" data-gen>Generate</button></div></div>
@@ -159,7 +159,7 @@ function credentialsCard(ctx, u, p, title) {
   const { modal, esc, toast } = ctx;
   const text = `Angela's Closet\n${location.href.split('#')[0]}\nUsername: ${u}\nPassword: ${p}`;
   const m = modal(`<p class="eyebrow">${esc(title)}</p><h2>Share these details</h2>
-    <p class="muted" style="margin:6px 0 18px;line-height:1.6">Send them to <b>${esc(u)}</b> privately. The password is shown only now. On their first sign-in they will set up Face ID, and after that the app opens with their face.</p>
+    <p class="muted" style="margin:6px 0 18px;line-height:1.6">Send them to <b>${esc(u)}</b> privately. The password is shown only now.</p>
     <pre class="cred">${esc(text)}</pre>
     <div class="foot"><div class="right"><button class="btn btn-ghost" data-close>Done</button><button class="btn btn-primary" data-copy>Copy details</button></div></div>`, 'narrow');
   $('[data-close]', m.el).onclick = m.close;
@@ -181,7 +181,6 @@ function manageUser(ctx, u, refresh) {
       ${act('password', '🔑', 'New password', 'Signs them out elsewhere')}
       ${isMe ? '' : act('role', '★', u.role === 'admin' ? 'Make member' : 'Make admin', u.role === 'admin' ? 'Remove admin powers' : 'Give full control')}
       ${isMe ? '' : act(u.suspended ? 'unsuspend' : 'suspend', u.suspended ? '↺' : '⏸', u.suspended ? 'Restore access' : 'Suspend', u.suspended ? 'Let them sign in again' : 'Block sign-in, keep their data', u.suspended ? '' : 'warn')}
-      ${ctx.isCloud ? act('reset_faceid', '◉', 'Reset Face ID', Number(u.passkeys) ? `Set up on ${u.passkeys} device${u.passkeys == 1 ? '' : 's'}` : 'Not set up yet', 'warn') : ''}
       ${act('signout', '⎋', 'Sign out everywhere', `${u.sessions ?? 0} device${u.sessions == 1 ? '' : 's'} signed in`)}
       ${act('clear_looks', '♡', 'Clear saved looks', 'Delete all their saved looks', 'warn')}
       ${act('clear_closet', '🗑', 'Empty closet', 'Every piece and saved look', 'danger')}
@@ -223,10 +222,6 @@ function manageUser(ctx, u, refresh) {
       return run(() => api.adminUser(u.username, 'suspend'), `${u.username} is suspended`);
     }
     if (a === 'unsuspend') return run(() => api.adminUser(u.username, 'unsuspend'), `${u.username} can sign in again`);
-    if (a === 'reset_faceid') {
-      if (!(await confirmBox(`Reset Face ID for ${u.username}?`, `Face ID is removed from all of their devices${isMe ? '' : ' and they are signed out'}. ${u.role === 'admin' ? 'They can turn it on again after signing in with their password.' : 'On their next password sign-in they must set up Face ID again.'}`, 'Reset Face ID'))) return;
-      return run(() => api.resetFaceId(u.username), `Face ID reset for ${u.username}`);
-    }
     if (a === 'signout') return run(() => api.adminUser(u.username, 'signout'), isMe ? 'Signed out your other devices' : `${u.username} was signed out everywhere`);
     if (a === 'clear_looks') {
       if (!(await confirmBox('Clear saved looks?', `All <b>${u.looks}</b> saved looks of <b>${esc(u.username)}</b> will be deleted. This cannot be undone.`, 'Clear looks'))) return;
@@ -247,7 +242,7 @@ function manageUser(ctx, u, refresh) {
 
 // ── activity ───────────────────────────────────────────────
 const KINDS = {
-  logins: ['login', 'login_failed', 'login_blocked', 'setup_started', 'faceid_added', 'faceid_reset'],
+  logins: ['login', 'login_failed', 'login_blocked'],
   accounts: ['user_created', 'user_deleted', 'user_renamed', 'role_changed', 'user_suspended', 'user_restored', 'password_changed', 'signed_out'],
   closet: ['item_added', 'item_deleted', 'item_moved', 'closet_cleared', 'looks_cleared'],
   settings: ['setting_changed', 'backup_downloaded'],
@@ -257,10 +252,7 @@ function describe(e, esc) {
   const A = `<b>${esc(e.actor || 'Someone')}</b>`, T = `<b>${esc(e.target || '')}</b>`, D = esc(e.detail || '');
   const own = e.actor && e.target && e.actor === e.target;
   switch (e.action) {
-    case 'login': return e.detail === 'face id' ? ['◉', `${T} unlocked with Face ID`] : e.detail === 'first sign-in' ? ['✨', `${T} finished setup — account active`] : ['🔓', `${T} signed in with password`];
-    case 'setup_started': return ['…', `${T} signed in for the first time and is setting up Face ID`];
-    case 'faceid_added': return ['◉', `${T} turned on Face ID${D ? ' on ' + D : ''}`];
-    case 'faceid_reset': return ['↺', `${A} reset Face ID for ${T}`, 'bad'];
+    case 'login': return ['🔓', `${T} signed in`];
     case 'login_failed': return ['⚠️', `Wrong password for ${T}`, 'bad'];
     case 'login_blocked': return ['⛔', `${T} was blocked from signing in (${D})`, 'bad'];
     case 'user_created': return ['✨', `${A} created the account ${T}${D === 'admin' ? ' (admin)' : ''}`];
