@@ -513,3 +513,6 @@ textarea.input { font-family: inherit; height: auto; padding: 14px 18px; resize:
   .diary { grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .streak-num { font-size: 64px; }
 }
+.user-chip button[hidden] { display: none; }
+#faceOn { color: var(--gold); }
+#faceOn .fid { width: 18px; height: 18px; }

@@ -1,9 +1,9 @@
-import { api, isCloud } from './store.js?v=20261215171949';
-import { TYPES, CATEGORIES, COLORS, PATTERNS, color, typeOf, garmentSVG, nearestColor } from './catalog.js?v=20261215171949';
-import { generate, bestPartners, whatsMissing } from './engine.js?v=20261215171949';
-import { renderAdmin as adminView } from './admin.js?v=20261215171949';
-import * as FaceID from './faceid.js?v=20261215171949';
-import { renderDaily, FLAME } from './daily.js?v=20261215171949';
+import { api, isCloud } from './store.js?v=20261215172346';
+import { TYPES, CATEGORIES, COLORS, PATTERNS, color, typeOf, garmentSVG, nearestColor } from './catalog.js?v=20261215172346';
+import { generate, bestPartners, whatsMissing } from './engine.js?v=20261215172346';
+import { renderAdmin as adminView } from './admin.js?v=20261215172346';
+import * as FaceID from './faceid.js?v=20261215172346';
+import { renderDaily, FLAME } from './daily.js?v=20261215172346';
 
 // ── tiny helpers ───────────────────────────────────────────
 const $ = (s, el = document) => el.querySelector(s);
@@ -160,6 +160,7 @@ function renderShell() {
     <div class="user-chip">
       <span class="avatar">${esc(S.user.username[0].toUpperCase())}</span>
       <span class="who">${esc(S.user.username)}${isAdmin() ? '<span class="role">Admin</span>' : ''}</span>
+      <button id="faceOn" title="Turn on ${FaceID.bioName()}" hidden>${FaceID.GLYPH}</button>
       <button id="logout" title="${FaceID.deviceUser() ? 'Lock' : 'Sign out'}">${I.out}</button>
     </div>
   </header>
@@ -168,6 +169,9 @@ function renderShell() {
   <nav class="tabbar">${nav}</nav>`;
   const ax = $('[data-act=ann-x]'); if (ax) ax.onclick = () => { localStorage.setItem(annKey(S.settings.announcement.text), '1'); $('#annBox').innerHTML = ''; };
   $$('[data-nav]').forEach(b => b.onclick = () => go(b.dataset.nav));
+  const fo = $('#faceOn');
+  if (!FaceID.deviceUser()) FaceID.supported().then(ok => { if (ok && fo) fo.hidden = false; });
+  fo.onclick = () => FaceID.offer({ modal, toast, token: api.token, username: S.user.username, done: renderShell }, true);
   $('#logout').onclick = async () => { if (FaceID.deviceUser()) return lockNow(); await api.logout(); S.user = null; S.owner = null; renderLogin(); };
   renderView();
 }
@@ -603,7 +607,7 @@ const ctx = {
 };
 
 // ── auto-update: reload when a newer version is published ──
-const BUILD = '20261215171949';
+const BUILD = '20261215172346';
 async function checkUpdate() {
   try {
     const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();

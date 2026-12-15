@@ -3,8 +3,8 @@
 //  On iPhone this is Face ID, on Mac Touch ID, on Android face or
 //  fingerprint unlock, on Windows Windows Hello.
 // ─────────────────────────────────────────────────────────────
-import { CONFIG } from './config.js?v=20261215171949';
-import { isCloud } from './store.js?v=20261215171949';
+import { CONFIG } from './config.js?v=20261215172346';
+import { isCloud } from './store.js?v=20261215172346';
 
 const DEVICE_KEY = 'atelier.faceid.user';
 const $ = (s, el = document) => el.querySelector(s);
@@ -209,10 +209,10 @@ export async function showSetup(pending, ctx) {
 
 // ── optional: offer Face ID after a password sign-in ───────
 // ctx: { modal, toast, token(), username }
-export async function offer(ctx) {
+export async function offer(ctx, force) {
   if (deviceUser() && deviceUser().toLowerCase() === ctx.username.toLowerCase()) return;
   const skipKey = 'atelier.faceid.skip.' + ctx.username.toLowerCase();
-  if (localStorage.getItem(skipKey) || !(await supported())) return;
+  if ((!force && localStorage.getItem(skipKey)) || !(await supported())) return;
   const name = bioName();
   const m = ctx.modal(`<div style="text-align:center"><div class="fid-btn big" style="margin:4px auto 18px">${GLYPH}</div>
     <h2>Open with ${name}?</h2><p class="muted" style="margin:8px 0 22px;line-height:1.6">Skip the password next time — Angela's Closet will open with just a glance on this device.</p>
@@ -221,7 +221,12 @@ export async function offer(ctx) {
   $('[data-no]', m.el).onclick = () => { localStorage.setItem(skipKey, '1'); m.close(); };
   $('[data-yes]', m.el).onclick = async e => {
     const b = e.currentTarget, g = $('.fid-btn', m.el); b.disabled = true; g.className = 'fid-btn big scanning';
-    try { const r = await register(ctx.token()); setDeviceUser(r.username); g.className = 'fid-btn big done'; setTimeout(m.close, 900); ctx.toast(`${name} is on for this device`); }
-    catch (err) { g.className = 'fid-btn big'; b.disabled = false; $('#offErr', m.el).textContent = err.message; }
+    const ok = u => { setDeviceUser(u); localStorage.removeItem(skipKey); g.className = 'fid-btn big done'; setTimeout(() => { m.close(); ctx.done?.(); }, 900); ctx.toast(`${name} is on for this device`); };
+    try { const r = await register(ctx.token()); ok(r.username); }
+    catch (err) {
+      // a passkey for this account already lives on this device (e.g. set up in Safari): just link it
+      if (/already set up/.test(err.message)) return ok(ctx.username);
+      g.className = 'fid-btn big'; b.disabled = false; $('#offErr', m.el).textContent = err.message;
+    }
   };
 }
