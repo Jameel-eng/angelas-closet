@@ -1,8 +1,9 @@
-import { api, isCloud } from './store.js?v=20261215185638';
-import { TYPES, CATEGORIES, COLORS, PATTERNS, color, typeOf, garmentSVG, nearestColor } from './catalog.js?v=20261215185638';
-import { generate, bestPartners, whatsMissing } from './engine.js?v=20261215185638';
-import { renderAdmin as adminView } from './admin.js?v=20261215185638';
-import { renderDaily, FLAME } from './daily.js?v=20261215185638';
+import { api, isCloud } from './store.js?v=20261216145210';
+import { TYPES, CATEGORIES, COLORS, PATTERNS, color, typeOf, garmentSVG, nearestColor } from './catalog.js?v=20261216145210';
+import { generate, bestPartners, whatsMissing } from './engine.js?v=20261216145210';
+import { renderAdmin as adminView } from './admin.js?v=20261216145210';
+import { renderDaily, FLAME } from './daily.js?v=20261216145210';
+import { analyze, warmup } from './vision.js?v=20261216145210';
 
 // ── tiny helpers ───────────────────────────────────────────
 const $ = (s, el = document) => el.querySelector(s);
@@ -458,7 +459,7 @@ async function processPhoto(file) {
   let best = null; for (const b of buckets.values()) if (!best || b.w > best.w) best = b;
   URL.revokeObjectURL(url);
   const detected = best ? nearestColor([best.r / best.w, best.g / best.w, best.b / best.w]) : nearestColor(bg);
-  return { photo, detected };
+  return { photo, detected, img: cv };
 }
 function editItem(existing, cat) {
   const it = existing ? { ...existing } : { category: cat || 'top', type: cat === 'bottom' ? 'jeans' : cat === 'shoes' ? 'sneakers' : 'tshirt', color: 'white', pattern: 'solid', color2: null, photo: null, name: '' };
@@ -473,6 +474,7 @@ function editItem(existing, cat) {
         <div class="photo-actions"><button class="btn btn-ghost btn-sm" id="rmPhoto" style="display:none">Remove photo</button></div>
       </div>
       <div class="editor-fields">
+        <div class="ai-stat" id="aiStat" hidden></div>
         <div><div class="opt-label">Category</div><div class="seg" id="cats">${CATEGORIES.map(c => `<button type="button" data-cat="${c.key}">${c.label}</button>`).join('')}</div></div>
         <div><div class="opt-label">Type</div><div class="types" id="types"></div></div>
         <div><div class="opt-label">Color <em id="detTxt"></em></div><div class="swatches" id="colors"></div></div>
@@ -485,6 +487,7 @@ function editItem(existing, cat) {
     </div>
     <div class="foot"><div class="right"><button class="btn btn-ghost" data-cancel>Cancel</button><button class="btn btn-primary" data-save>${existing ? 'Save changes' : 'Add to closet'}</button></div></div>`);
   const el = m.el;
+  warmup(p => { const st = $('#aiStat', el); if (st && st.classList.contains('busy')) st.querySelector('span:last-child').textContent = `Getting the stylist's eye ready (one time only) · ${Math.round(p * 100)}%`; }).catch(() => {});
   const fLabel = f => f <= 1.5 ? 'Sporty' : f <= 2.5 ? 'Casual' : f <= 3.5 ? 'Smart casual' : f <= 4.5 ? 'Smart' : 'Formal';
   const autoName = () => `${color(it.color).label} ${typeOf(it.type).label.toLowerCase()}`;
   const swatches = (key, sel) => Object.entries(COLORS).map(([k, c]) => `<button type="button" class="swatch ${sel === k ? 'on' : ''} ${key === 'color' && detected === k ? 'detected' : ''}" data-${key}="${k}" title="${c.label}" style="background:${c.hex}"></button>`).join('');
@@ -522,7 +525,21 @@ function editItem(existing, cat) {
     try {
       const r = await processPhoto(file);
       it.photo = r.photo; detected = r.detected; it.color = detected; paint();
-      toast(`Color detected: ${color(detected).label}`);
+      const st = $('#aiStat', el); st.hidden = false; st.className = 'ai-stat busy';
+      st.innerHTML = `<span class="spinner"></span><span>Recognizing the piece…</span>`;
+      try {
+        const a = await analyze(r.img);
+        it.type = a.type; it.category = typeOf(a.type).cat; it.formality = undefined;
+        it.color = detected = a.color; it.pattern = a.pattern; it.color2 = a.color2;
+        paint();
+        const sure = a.conf.type > 0.5 ? '' : ' · check the type';
+        st.className = 'ai-stat done';
+        st.innerHTML = `${I.spark || '✦'}<span>Detected <b>${esc(color(a.color).label)} ${esc(typeOf(a.type).label.toLowerCase())}</b> · ${PATTERNS[a.pattern].label}${sure}</span>`;
+      } catch (e) {
+        console.warn('AI', e); st.className = 'ai-stat';
+        st.innerHTML = `<span>Couldn't auto-detect — pick the details below.</span>`;
+        toast(`Color detected: ${color(detected).label}`);
+      }
     } catch { toast('Could not read that image', true); }
   };
   $('#file', el).onchange = e => handle(e.target.files[0]);
@@ -587,7 +604,7 @@ const ctx = {
 };
 
 // ── auto-update: reload when a newer version is published ──
-const BUILD = '20261215185638';
+const BUILD = '20261216145210';
 async function checkUpdate() {
   try {
     const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();

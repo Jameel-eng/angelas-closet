@@ -487,3 +487,12 @@ textarea.input { font-family: inherit; height: auto; padding: 14px 18px; resize:
 .remember input:checked + .tick::after { content: ''; width: 6px; height: 11px; border: solid #1a1020; border-width: 0 2.2px 2.2px 0; transform: translateY(-1px) rotate(45deg); }
 .remember input:focus-visible + .tick { outline: 2px solid var(--rose); outline-offset: 2px; }
 #brand { user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; cursor: default; }
+
+/* on-device AI detection status */
+.ai-stat { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.35;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); color: var(--muted, #cfc8d8); }
+.ai-stat[hidden] { display: none; }
+.ai-stat .spinner { width: 15px; height: 15px; flex-shrink: 0; border-color: rgba(255,255,255,.2); border-top-color: var(--gold); }
+.ai-stat svg { width: 17px; height: 17px; flex-shrink: 0; color: var(--gold); }
+.ai-stat.done { background: linear-gradient(120deg, rgba(255,226,189,.14), rgba(182,156,255,.12)); border-color: rgba(255,226,189,.3); color: #fff; }
+.ai-stat b { font-weight: 650; }
